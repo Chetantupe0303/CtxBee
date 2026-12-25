@@ -1,18 +1,18 @@
-export const commands = `start init setup:Index current folder
+export const commands = `start init setup:Create project memory
 home:Show dashboard
 help ?:Browse commands
 status:Inspect current project
 clear cls:Clear screen
 exit quit q:Close session
-connect add link:Register installed provider
-ai:Inspect provider capabilities
-switch use change swap:Select provider
+connect add link:Add an AI tool
+ai:Check installed and selected AI tools
+switch use change swap:Switch AI tools
 usage quota limits:Find provider usage
 disconnect:Forget connection
 local:Choose Ollama
 offline:Disable external launches
 projects:List workspaces
-open:Select project
+open:Choose a project folder
 recent:Recently opened projects
 rename:Change project label
 remove:Forget registration

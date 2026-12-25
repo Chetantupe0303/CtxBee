@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { commands, fuzzy, parse } from "./commands";
 import { load } from "./store";
-import { clean, git, scan } from "./files";
+import { clean, git, scan, needsProject } from "./files";
 import { sync, notes, read, folder } from "./memory";
 import { snapshot, changes, saves } from "./checkpoints";
 import { adapter, providers, locate } from "./providers";
@@ -44,6 +44,15 @@ export async function run(io: IO, words: string[]) {
     ];
   };
   const all = [...providers.keys()];
+  const toolLabel = (n: string) =>
+    n.padEnd(15) +
+    (!adapter(n).file
+      ? "Not found"
+      : p.provider === n
+        ? "Selected"
+        : s.connected.includes(n)
+          ? "Added"
+          : "Installed");
   const projects = s.projects.map((x) => x.title);
   let result = "",
     launch: (() => void) | undefined;
@@ -79,7 +88,13 @@ export async function run(io: IO, words: string[]) {
     case "sync":
       if (s.projects.some((x) => x.title === p.title && x.root !== r))
         throw Error("Run rename NEW_NAME first");
-      result = "Memory: " + sync(r);
+      result =
+        "Project memory ready.\n" +
+        sync(r) +
+        "\nNext: " +
+        (p.provider
+          ? "type context to review project files."
+          : "type connect to add an AI tool.");
       register();
       break;
     case "memory":
@@ -93,7 +108,41 @@ export async function run(io: IO, words: string[]) {
       break;
     case "open":
     case "remove": {
-      const title = await pick("Project", projects, arg);
+      const browse = "Enter a folder path...";
+      const title =
+        name === "open"
+          ? arg ||
+            (await io.pick("Open a project", [
+              ...s.projects
+                .filter((x) => !needsProject(x.root))
+                .map((x) => x.title),
+              browse,
+            ]))
+          : await pick("Remove project", projects, arg);
+      if (name === "open" && (!projects.includes(title) || title === browse)) {
+        const entered = (
+          title === browse
+            ? await io.ask("Paste your project folder path")
+            : title
+        )
+          .trim()
+          .replace(/^"(.*)"$/, "$1");
+        const target = path.resolve(r, entered);
+        if (
+          !entered ||
+          !fs.statSync(target, { throwIfNoEntry: false })?.isDirectory()
+        )
+          throw Error(
+            "Folder not found. Type open and paste the full folder path.",
+          );
+        const root = fs.realpathSync(target);
+        if (needsProject(root))
+          throw Error("Select a project inside that folder.");
+        io.root = root;
+        result =
+          "Opened " + root + "\nNext: type start to create project memory.";
+        break;
+      }
       const x = s.projects.find((x) => x.title === title)!;
       if (name === "remove") {
         await confirm(
@@ -104,7 +153,11 @@ export async function run(io: IO, words: string[]) {
       } else {
         io.root = fs.realpathSync(x.root);
         register(x);
-        result = "Selected " + x.root + " for this session";
+        result =
+          "Opened " +
+          x.root +
+          " for this session.\nNext: " +
+          (!read(io.root) ? "start" : !x.provider ? "connect" : "resume");
       }
       break;
     }
@@ -155,18 +208,18 @@ export async function run(io: IO, words: string[]) {
     case "ai":
     case "usage":
     case "doctor":
-      result = all
-        .map((n) => {
-          const a = adapter(n);
-          return (
-            n +
-            (s.connected.includes(n) ? " * " : " ") +
-            (a.file || "not found") +
-            " · " +
-            a.capabilities
-          );
-        })
-        .join("\n");
+      result =
+        all
+          .map(
+            (n) =>
+              toolLabel(n) +
+              (name === "doctor" && adapter(n).file
+                ? "\n  " + adapter(n).file
+                : ""),
+          )
+          .join("\n") +
+        "\n\nSign-in and usage are checked in each AI tool." +
+        "\nType connect to add a tool or switch to choose one you added.";
       if (name === "doctor")
         result +=
           "\nNode " +
@@ -180,27 +233,71 @@ export async function run(io: IO, words: string[]) {
     case "local":
     case "switch":
     case "disconnect": {
-      const n = await pick(
-        "Provider",
-        name === "connect" || name === "local" ? all : s.connected,
-        name === "local" ? "ollama" : arg,
-      );
+      const choices =
+        name === "connect" || name === "local" ? all : s.connected;
+      if (!choices.length)
+        throw Error("No AI tools added yet. Type connect to choose one.");
+      const labels = choices.map(toolLabel);
+      const n =
+        name === "local"
+          ? "ollama"
+          : arg
+            ? arg.toLowerCase()
+            : choices[
+                labels.indexOf(
+                  await io.pick(
+                    name === "disconnect"
+                      ? "Remove from CtxBee"
+                      : name === "switch"
+                        ? "Switch AI tools"
+                        : "Add an AI tool",
+                    labels,
+                  ),
+                )
+              ];
+      if (!choices.includes(n))
+        throw Error(
+          "Choose " + choices.join(", ") + " or type connect to see all tools.",
+        );
       if (name === "disconnect") {
         s.connected = s.connected.filter((x) => x !== n);
         for (const x of s.projects) if (x.provider === n) delete x.provider;
-        result = "Forgot " + n;
+        result =
+          "Removed " + n + " from CtxBee. Your provider login is unchanged.";
         break;
       }
+      const binary = providers.get(n)!;
       if (!adapter(n).file)
         throw Error(
-          "Install " +
-            providers.get(n) +
-            " and sign in there first. Use handoff for manual transfer.",
+          n +
+            " was not found on PATH.\nInstall the official " +
+            n +
+            " CLI, reopen your terminal and run " +
+            binary +
+            " --version.\nThen open CtxBee and type connect " +
+            n +
+            ".",
         );
       if (!s.connected.includes(n)) s.connected.push(n);
       p.provider = n;
       register();
-      result = n + " selected. Authentication and limits managed in provider.";
+      result =
+        n +
+        " selected for " +
+        p.title +
+        ".\n" +
+        (n === "ollama"
+          ? "Check local models in a separate terminal with ollama list."
+          : "Sign-in is unverified. In another terminal, run " +
+            (n === "codex"
+              ? "codex login status. If signed out, run codex login."
+              : binary + " to check your sign-in.")) +
+        "\nNext: " +
+        (needsProject(r)
+          ? "type open to choose your project."
+          : !read(r)
+            ? "type start to create project memory."
+            : "type resume to preview a handoff.");
       break;
     }
     case "offline":

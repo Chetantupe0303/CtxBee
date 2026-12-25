@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import ignore from "ignore";
@@ -40,7 +41,17 @@ export function safe(root: string, f: string) {
   if (!fs.statSync(cur).isFile()) throw Error("Expected file");
   return cur;
 }
+export function needsProject(root: string) {
+  const dir = path.resolve(root);
+  return (
+    path.relative(os.homedir(), dir) === "" || dir === path.parse(dir).root
+  );
+}
 export function scan(root: string) {
+  if (needsProject(root))
+    throw Error(
+      "Choose a project folder first. Type open to avoid scanning your whole home folder or drive.",
+    );
   const files = new Map<string, string>();
   let bytes = 0;
   function walk(dir: string, rules: ((f: string) => boolean)[]) {
