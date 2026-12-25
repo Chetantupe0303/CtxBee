@@ -9,6 +9,64 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bee-")),
 process.env.CTXBEE_HOME = path.join(tmp, "data");
 fs.mkdirSync(r);
 const mod = (n) => require("../dist/packages/" + n);
+test("installer accepts only supported packages and platforms", () => {
+  const { installPlan } = mod("install");
+  assert.equal(installPlan("copilot; echo unsafe"), undefined);
+  assert.deepEqual(installPlan("copilot").args, [
+    "install",
+    "--global",
+    "@github/copilot",
+  ]);
+  assert.equal(installPlan("opencode").args.at(-1), "@opencode/cli");
+  assert.equal(installPlan("ollama", "win32").manager, "winget");
+  assert.equal(installPlan("ollama", "linux"), undefined);
+});
+test("installation requires approval, honors offline mode and verifies PATH", async () => {
+  const { run } = mod("run");
+  const bin = fs.mkdtempSync(path.join(tmp, "installer-"));
+  const previous = process.env.PATH;
+  const output = [];
+  let calls = 0;
+  const io = {
+    root: r,
+    show: (s) => output.push(s),
+    pick: async () => "Cancel",
+    install: () => {
+      calls++;
+    },
+  };
+  try {
+    process.env.PATH = bin;
+    await run(io, ["connect", "copilot"]);
+    assert.match(output[0], /npm install --global @github\/copilot/);
+    assert.equal(calls, 0);
+    await run(io, ["offline", "on"]);
+    io.pick = async () => "Install copilot";
+    await assert.rejects(run(io, ["install", "copilot"]), /Offline/);
+    assert.equal(calls, 0);
+    await run(io, ["offline", "off"]);
+    await assert.rejects(run(io, ["install", "copilot"]), /not on PATH/);
+    assert.equal(load(r).state.connected.includes("copilot"), false);
+    io.install = () => {
+      calls++;
+      fs.writeFileSync(
+        path.join(
+          bin,
+          process.platform === "win32" ? "copilot.cmd" : "copilot",
+        ),
+        "",
+        { mode: 0o700 },
+      );
+    };
+    await run(io, ["connect", "copilot"]);
+    assert.equal(load(r).p.provider, "copilot");
+    await run(io, ["install", "copilot"]);
+    assert.equal(calls, 2);
+    await run(io, ["disconnect", "copilot"]);
+  } finally {
+    process.env.PATH = previous;
+  }
+});
 test("Ctrl+C clears the line, resets on typing, and exits on a rapid pair", () => {
   const cli = path.resolve("dist/apps/cli.js");
   const driver = [
@@ -190,7 +248,7 @@ test("managed shortcut removal and collisions", () => {
 });
 test("provider declarations and invalid binary rejection", () => {
   const { adapter, locate, providers } = mod("providers");
-  assert.equal(providers.size, 4);
+  assert.ok(providers.has("copilot") && providers.has("opencode"));
   assert.match(adapter("antigravity").capabilities, /manual/);
   assert.equal(locate("../cmd"), undefined);
 });

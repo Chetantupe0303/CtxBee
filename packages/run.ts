@@ -6,6 +6,7 @@ import { clean, git, scan, needsProject } from "./files";
 import { sync, notes, read, folder } from "./memory";
 import { snapshot, changes, saves } from "./checkpoints";
 import { adapter, providers, locate } from "./providers";
+import { offers, installPlan } from "./install";
 import { pack, budgets } from "./context";
 import { dashboard, themes } from "./ui";
 import { shortcut } from "./shortcut";
@@ -19,6 +20,7 @@ export interface IO {
   show: (s: string, dashboard?: boolean) => void;
   intro: () => Promise<void>;
   launch: (name: string, root: string, model: string) => void;
+  install?: (name: string) => void;
 }
 export async function run(io: IO, words: string[]) {
   const { name, args, key } = parse(words);
@@ -45,7 +47,7 @@ export async function run(io: IO, words: string[]) {
     ];
   };
   const all = [...providers.keys()];
-  const toolLabel = (n: string) =>
+  const statusLabel = (n: string) =>
     n.padEnd(15) +
     (!adapter(n).file
       ? "Not found"
@@ -55,6 +57,8 @@ export async function run(io: IO, words: string[]) {
           ? "Added"
           : "Installed");
   const projects = s.projects.map((x) => x.title);
+  const toolLabel = (n: string) =>
+    statusLabel(n) + (offers.has(n) ? "   " + offers.get(n) : "");
   let result = "",
     launch: (() => void) | undefined;
   const arg = args.join(" ");
@@ -221,7 +225,7 @@ export async function run(io: IO, words: string[]) {
           )
           .join("\n") +
         "\n\nSign-in and usage are checked in each AI tool." +
-        "\nType connect to add a tool or switch to choose one you added.";
+        "\nType install for new tools, connect to add one, or switch to change tools.";
       if (name === "doctor")
         result +=
           "\nNode " +
@@ -257,15 +261,24 @@ export async function run(io: IO, words: string[]) {
       launch = () => io.launch(n, r, model);
       break;
     }
+    case "install":
     case "connect":
     case "local":
     case "switch":
     case "disconnect": {
       const choices =
-        name === "connect" || name === "local" ? all : s.connected;
+        name === "install"
+          ? [...offers.keys()].filter((n) => installPlan(n))
+          : name === "connect" || name === "local"
+            ? all
+            : s.connected;
       if (!choices.length)
         throw Error("No AI tools added yet. Type connect to choose one.");
-      const labels = choices.map(toolLabel);
+      const labels = choices.map((n) =>
+        name === "install" && !adapter(n).file
+          ? n.padEnd(14) + "Install   " + offers.get(n)
+          : toolLabel(n),
+      );
       const n =
         name === "local"
           ? "ollama"
@@ -274,11 +287,13 @@ export async function run(io: IO, words: string[]) {
             : choices[
                 labels.indexOf(
                   await io.pick(
-                    name === "disconnect"
-                      ? "Remove from CtxBee"
-                      : name === "switch"
-                        ? "Switch AI tools"
-                        : "Add an AI tool",
+                    name === "install"
+                      ? "Install an AI tool"
+                      : name === "disconnect"
+                        ? "Remove from CtxBee"
+                        : name === "switch"
+                          ? "Switch AI tools"
+                          : "Add an AI tool",
                     labels,
                   ),
                 )
@@ -296,17 +311,50 @@ export async function run(io: IO, words: string[]) {
         break;
       }
       const binary = providers.get(n)!;
-      if (!adapter(n).file)
-        throw Error(
-          n +
-            " was not found on PATH.\nInstall the official " +
+      if (name === "install" && adapter(n).file) {
+        result =
+          n + " is already on PATH. Type connect " + n + " to select it.";
+        break;
+      }
+      if (!adapter(n).file) {
+        const plan = installPlan(n);
+        if (!plan)
+          throw Error(
             n +
-            " CLI, reopen your terminal and run " +
-            binary +
-            " --version.\nThen open CtxBee and type connect " +
+              " was not found. Automatic installation is unavailable here. Type install for supported tools.",
+          );
+        if (s.offline)
+          throw Error(
+            "Offline mode is on. Installation requires internet access.",
+          );
+        if (!io.install)
+          throw Error("Open the CtxBee terminal and type install " + n + ".");
+        io.show(
+          "Install " +
             n +
-            ".",
+            " for use outside this project?\n" +
+            [plan.manager, ...plan.args].join(" ") +
+            "\nThis downloads third-party software and may run installer scripts.\n" +
+            offers.get(n) +
+            ". No account will be created.",
         );
+        if (
+          (await pick("Install and select " + n + "?", [
+            "Cancel",
+            "Install " + n,
+          ])) === "Cancel"
+        )
+          return;
+        io.install(n);
+        if (!adapter(n).file)
+          throw Error(
+            "Installer finished but " +
+              binary +
+              " is not on PATH yet. Restart your terminal and type ctxbee connect " +
+              n +
+              ".",
+          );
+      }
       if (!s.connected.includes(n)) s.connected.push(n);
       s.preferred = n;
       p.provider = n;

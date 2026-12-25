@@ -7,6 +7,7 @@ import { clean } from "../packages/files";
 import { load } from "../packages/store";
 import { paint, frame, introMs, nextAction } from "../packages/ui";
 import { adapter, locate } from "../packages/providers";
+import { installTool } from "../packages/install";
 const flags = process.argv.slice(2),
   args = flags.filter(
     (a) => !["--plain", "--no-animation", "--no-color"].includes(a),
@@ -292,6 +293,7 @@ const io: IO = {
     }
   },
   launch: (n, r, m) => adapter(n).launch(r, m),
+  install: installTool,
 };
 async function main() {
   let words = args.length ? args : ["home"];
@@ -327,6 +329,7 @@ async function main() {
             "open",
             "start",
             "connect",
+            "install",
             "switch",
             "ai",
             "save",

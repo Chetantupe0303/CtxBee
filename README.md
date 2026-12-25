@@ -46,6 +46,14 @@ For external shortcuts, check your shell first with Get-Command, type or doskey 
 
 ## Providers
 
+Type **install** in CtxBee. Pick a tool, review the global install command, then choose **Install**. You can also run `ctxbee install copilot` or `ctxbee install opencode`. Missing tools in **connect** use the same confirmation. CtxBee uses npm for Copilot, OpenCode and Codex. Ollama uses WinGet on Windows and Homebrew on macOS. Other combinations require separate setup.
+
+The installer downloads third-party code that may run installation scripts. It checks PATH before saving your selection. Sign in separately if prompted. Disconnect removes a selection without uninstalling software.
+
+- [GitHub Copilot Free](https://docs.github.com/en/copilot/get-started/plans) offers a limited allowance for eligible accounts.
+- [OpenCode](https://opencode.ai/) offers free models alongside paid options. Check model pricing before sending code.
+- [Ollama](https://docs.ollama.com/faq) can run downloaded local models using your hardware. The installer does not download a model.
+
 Install and authenticate separately using [Codex](https://developers.openai.com/codex/cli/), [Gemini CLI](https://geminicli.com/docs/), [Antigravity](https://antigravity.google/docs/getting-started/?app=antigravity&tab=cli) or [Ollama](https://docs.ollama.com/quickstart). Connect registers the executable. Check login, pricing and quotas directly in the provider. Offline mode blocks provider launch and update checks.
 
 ## Recovery and privacy

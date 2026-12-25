@@ -10,6 +10,8 @@ Plan: shared commands and storage → interactive terminal → project continuit
 
 ## Windows verification
 
+Provider installation update: 18 tests passed. Copilot and OpenCode package metadata and the Ollama WinGet listing were checked. Installation tests used controlled PATH entries and a substitute installer. Live third-party installation and sign-in remain untested.
+
 Guided setup update: 14 tests passed, including provider states, terminal colors and home-folder guards. Verified keyboard navigation from the blank prompt through Add an AI tool and Codex selection in an isolated terminal session. Sign-in remains provider-managed.
 
 The redesigned six-second intro runs on every interactive launch with motion enabled. The bee appears at 400 ms. Windows terminal checks covered first-run onboarding, replay, early return to the prompt and exit. The current suite passes 11 tests including onboarding and frame bounds.

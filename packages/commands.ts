@@ -5,6 +5,7 @@ status:Inspect current project
 clear cls:Clear screen
 exit quit q:Close session
 connect add link:Add an AI tool
+install:Install and select an AI tool
 launch:Open the selected AI tool in this folder
 ai:Check installed and selected AI tools
 switch use change swap:Switch AI tools
