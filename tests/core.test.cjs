@@ -106,3 +106,7 @@ test("cancelled handoff writes no prompt", async () => {
   );
   assert.ok(!fs.readdirSync(folder(r)).some((x) => x.startsWith("handoff")));
 });
+require("node:test")("complete prefixed commands", () => {
+  const { complete } = require("../dist/packages/commands");
+  require("node:assert/strict").equal(complete("c th"), "c theme");
+});

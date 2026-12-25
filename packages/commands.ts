@@ -78,3 +78,8 @@ export function fuzzy(q: string, list = names) {
   }
   return [...list].sort((a, b) => distance(a) - distance(b));
 }
+export function complete(input: string) {
+  const prefix = input.match(/^(?:ctxbee|c) +/)?.[0] || "";
+  const start = input.slice(prefix.length);
+  return prefix + (names.find((n) => n.startsWith(start)) || start);
+}

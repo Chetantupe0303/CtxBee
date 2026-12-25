@@ -2,7 +2,7 @@
 import readline from "node:readline";
 import { stdin as input, stdout as out } from "node:process";
 import { run, IO } from "../packages/run";
-import { commands, names, fuzzy, parse } from "../packages/commands";
+import { commands, complete, fuzzy } from "../packages/commands";
 import { clean } from "../packages/files";
 import { load } from "../packages/store";
 import { paint, frame } from "../packages/ui";
@@ -70,10 +70,7 @@ async function prompt(label: string, shell = false) {
     h = -1;
   return interact(
     () => {
-      const hint =
-        shell && buf
-          ? names.find((n) => n.startsWith(buf))?.slice(buf.length) || ""
-          : "";
+      const hint = shell && buf ? complete(buf).slice(buf.length) : "";
       const left = (label + buf.slice(0, pos)).slice(
         -Math.floor(out.columns * 0.65),
       );
@@ -98,7 +95,7 @@ async function prompt(label: string, shell = false) {
         buf = history[h] || "";
         pos = buf.length;
       } else if (k.name === "tab" && shell) {
-        buf = names.find((n) => n.startsWith(buf)) || buf;
+        buf = complete(buf);
         pos = buf.length;
       } else if (k.name === "left") pos = Math.max(0, pos - 1);
       else if (k.name === "right") pos = Math.min(buf.length, pos + 1);
