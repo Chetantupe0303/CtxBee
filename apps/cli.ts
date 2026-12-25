@@ -3,7 +3,8 @@ import readline from "node:readline";
 import { stdin as input, stdout as out } from "node:process";
 import { run, IO } from "../packages/run";
 import { commands, complete, fuzzy } from "../packages/commands";
-import { clean } from "../packages/files";
+import { clean, needsProject } from "../packages/files";
+import { read } from "../packages/memory";
 import { load } from "../packages/store";
 import { paint, frame, introMs } from "../packages/ui";
 import { adapter, locate } from "../packages/providers";
@@ -19,7 +20,10 @@ const plain =
 const depth =
   plain || flags.includes("--no-color") || "NO_COLOR" in process.env
     ? 1
-    : out.getColorDepth();
+    : Math.max(process.platform === "win32" ? 4 : 1, out.getColorDepth());
+function tone(text: string, role: string) {
+  return paint(text, role, loadTheme === "Monochrome" ? 1 : depth);
+}
 const lines = tty
   ? null
   : readline.createInterface({ input })[Symbol.asyncIterator]();
@@ -83,14 +87,30 @@ async function prompt(label: string, shell = false) {
     h = -1;
   return interact(
     () => {
-      const hint = shell && buf ? complete(buf).slice(buf.length) : "";
-      const left = (label + buf.slice(0, pos)).slice(
-        -Math.floor(out.columns * 0.65),
+      const hint = shell
+        ? buf
+          ? complete(buf).slice(buf.length)
+          : "Enter for menu"
+        : "";
+      const room = Math.max(1, Math.floor(out.columns * 0.65));
+      const left = buf.slice(0, pos).slice(-room);
+      const prefix = label.slice(
+        Math.max(0, label.length + left.length - room),
       );
+      const right = buf.slice(pos, pos + Math.floor(out.columns * 0.3));
       return (
-        paint(left, loadTheme, depth) +
-        (plain ? "|" : "▏") +
-        (buf.slice(pos) + hint).slice(0, Math.floor(out.columns * 0.3)) +
+        tone(prefix, loadTheme) +
+        tone(left + (plain ? "|" : "▏") + right, "Input") +
+        tone(
+          hint.slice(
+            0,
+            Math.max(
+              0,
+              out.columns - prefix.length - left.length - right.length - 2,
+            ),
+          ),
+          "Muted",
+        ) +
         "\r"
       );
     },
@@ -148,7 +168,7 @@ const io: IO = {
             .filter(Boolean)
             .map((line) =>
               line.startsWith("Next ")
-                ? "\n" + accent("◆ Next      " + line.slice(12))
+                ? "\n" + tone("◆ Next      " + line.slice(12), "Action")
                 : muted(line.slice(0, 12)) + line.slice(12),
             ),
           rule,
@@ -158,13 +178,7 @@ const io: IO = {
       );
       return;
     }
-    console.log(
-      paint(
-        plain ? value.replace(/[^\x00-\x7f]/g, "-") : value,
-        loadTheme,
-        depth,
-      ),
-    );
+    console.log(plain ? value.replace(/[^\x00-\x7f]/g, "-") : value);
   },
   ask: (title) => prompt(title + " > "),
   async pick(title, items) {
@@ -177,20 +191,24 @@ const io: IO = {
       () => {
         const start = Math.max(0, index - 4),
           rows = [
-            title + " / " + q,
+            title + (q ? " / " + q : ""),
             ...sorted
               .slice(start, start + 6)
               .map((x, i) => (i + start === index ? "> " : "  ") + x),
+            "Up/Down  Move   Enter  Choose   Esc  Back   Type to search",
           ];
         return (
           rows
-            .map((x) =>
-              paint(
-                clean(x).slice(0, out.columns - 2),
-                title === "Theme" ? sorted[index] : loadTheme,
-                depth,
-              ),
-            )
+            .map((x, i) => {
+              const text = clean(x).slice(0, out.columns - 2);
+              if (i === 0) return tone(text, loadTheme);
+              if (i === rows.length - 1) return tone(text, "Muted");
+              if (x.startsWith("> "))
+                return title === "Theme"
+                  ? paint(text, sorted[index], depth)
+                  : tone(text, "Input");
+              return text;
+            })
             .join("\n") +
           "\r\x1b[" +
           (rows.length - 1) +
@@ -234,7 +252,7 @@ const io: IO = {
       io.show(
         locate("c")
           ? "c is taken. Try shortcut set cb"
-          : "Check aliases with shortcut enable",
+          : "Welcome to CtxBee. Press Enter at the prompt to get started.",
       );
       d.state.seen = true;
       d.save();
@@ -263,7 +281,41 @@ async function main() {
           true,
         )
       ).trim();
-      if (line === "@palette")
+      if (tty && (!line || line === "menu")) {
+        const first = needsProject(io.root)
+          ? "open"
+          : !read(io.root)
+            ? "start"
+            : !p.provider
+              ? "connect"
+              : "resume";
+        const keys = [
+          ...new Set([
+            first,
+            "open",
+            "start",
+            "connect",
+            "switch",
+            "ai",
+            "save",
+            "resume",
+            "theme",
+            "home",
+            "help",
+            "exit",
+          ]),
+        ];
+        const items = keys.map(
+          (key, i) =>
+            commands.find((c) => c.name === key)!.label +
+            "   (" +
+            key +
+            ")" +
+            (i === 0 ? "  Recommended" : ""),
+        );
+        const choice = await io.pick("What would you like to do?", items);
+        words = [keys[items.indexOf(choice)]];
+      } else if (line === "@palette")
         words = [
           (
             await io.pick(
@@ -275,10 +327,19 @@ async function main() {
       else if (line === "@history")
         words = [await io.pick("History", state.history)];
       else if (line) words = line.split(/\s+/);
+      if (words.length && tty)
+        console.log(
+          tone(
+            (plain ? "> " : "› ") +
+              clean(words[0] === "c" ? words.slice(0, 2).join(" ") : words[0]),
+            "Input",
+          ),
+        );
     } catch (e) {
       words = [];
       if ((e as Error).message === "exit") break;
-      io.show((e as Error).message);
+      const message = clean((e as Error).message);
+      if (message !== "Cancelled") console.error(tone("! ", "Error") + message);
       if (args.length) {
         process.exitCode = 1;
         break;

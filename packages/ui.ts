@@ -1,5 +1,5 @@
 import { load } from "./store";
-import { git, clean } from "./files";
+import { git, clean, needsProject } from "./files";
 import { saves } from "./checkpoints";
 import { read } from "./memory";
 export const themes = new Map(
@@ -14,9 +14,15 @@ export const themes = new Map(
     "High Contrast": "ffff00",
   }),
 );
+const tones = new Map([
+  ["Muted", "8892a4"],
+  ["Input", "65d9e8"],
+  ["Error", "ff6b7a"],
+  ["Action", "60d9a3"],
+]);
 export function paint(s: string, theme: string, depth: number) {
-  if (depth < 4 || theme === "Monochrome") return s;
-  const rgb = (theme === "Muted" ? "8892a4" : (themes.get(theme) ?? "ffbf38"))
+  if (depth < 4 || theme === "Monochrome" || !s) return s;
+  const rgb = (tones.get(theme) ?? themes.get(theme) ?? "ffbf38")
     .match(/../g)!
     .map((n) => parseInt(n, 16));
   const code =
@@ -25,9 +31,15 @@ export function paint(s: string, theme: string, depth: number) {
       : depth >= 8
         ? "38;5;" +
           (16 + rgb.map((x) => Math.round(x / 51)).reduce((a, b) => a * 6 + b))
-        : rgb[0] > 200
-          ? "93"
-          : "96";
+        : theme === "Muted"
+          ? "90"
+          : theme === "Error"
+            ? "91"
+            : theme === "Action"
+              ? "92"
+              : rgb[0] > 200
+                ? "93"
+                : "96";
   return "\x1b[" + code + "m" + s + "\x1b[0m";
 }
 export const introMs = 6000;
@@ -167,24 +179,35 @@ export function dashboard(
       " / " +
       (git(p.root, "branch", "--show-current") || "no branch"),
     "",
-    "Active      " +
+    "Folder      " + p.root,
+    "Selected    " +
       (p.provider || "none") +
       (state.offline ? " (offline)" : ""),
-    "Connected   " +
-      (state.connected.join(", ") || "none") +
-      " | usage in provider",
-    "Memory      " + (memory ? "ready" : "uninitialized"),
-    "Objective   " +
-      (memory.match(/^Objective: *(.*)$/m)?.[1] || "edit memory.md"),
+    "AI tools    " + (state.connected.join(", ") || "none added"),
+    "Memory      " + (memory ? "ready" : "not set up"),
+    ...(memory
+      ? [
+          "Objective   " +
+            (memory.match(/^Objective: *(.*)$/m)?.[1] ||
+              "Set an objective in memory.md"),
+        ]
+      : []),
     "Checkpoint  " + (saves(p.root)[0] || "none"),
     "Recent      " +
-      state.projects
+      (state.projects
         .slice(0, width >= 100 ? 6 : 2)
         .map((x) => x.title)
-        .join(" / "),
+        .join(" / ") || "none"),
     "",
-    "Next        " + (!memory ? "start" : !p.provider ? "connect" : "resume"),
-    "Ctrl+K commands   Ctrl+R history   Tab complete   F1 help",
+    "Next        " +
+      (needsProject(p.root)
+        ? "open    Choose your project folder"
+        : !memory
+          ? "start   Create project memory"
+          : !p.provider
+            ? "connect   Choose an AI tool"
+            : "resume   Review a handoff"),
+    "Enter  Menu    Tab  Complete    F1  Help    Ctrl+D  Exit",
   ];
   return list.map((s) => clean(s).slice(0, width - 1)).join("\n");
 }

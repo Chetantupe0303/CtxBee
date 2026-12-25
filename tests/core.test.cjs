@@ -9,6 +9,61 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bee-")),
 process.env.CTXBEE_HOME = path.join(tmp, "data");
 fs.mkdirSync(r);
 const mod = (n) => require("../dist/packages/" + n);
+test("guard home and drive roots and guide users to a project", async () => {
+  const { run } = mod("run");
+  assert.throws(() => scan(os.homedir()), /project folder/);
+  assert.throws(() => scan(path.parse(r).root), /project folder/);
+  const io = {
+    root: os.homedir(),
+    pick: async (_, items) => items.at(-1),
+    ask: async () => '"' + r + '"',
+    show: () => {},
+  };
+  await run(io, ["open"]);
+  assert.equal(io.root, fs.realpathSync(r));
+});
+test("provider selection has readable states and makes no login claim", async () => {
+  const bin = path.join(tmp, "bin");
+  fs.mkdirSync(bin);
+  fs.writeFileSync(
+    path.join(bin, process.platform === "win32" ? "codex.cmd" : "codex"),
+    "",
+    { mode: 0o700 },
+  );
+  const before = process.env.PATH;
+  const output = [];
+  try {
+    process.env.PATH = bin;
+    const { run } = mod("run");
+    const io = {
+      root: r,
+      show: (x) => output.push(x),
+      pick: async (_, items) => {
+        assert.match(items[0], /codex +Installed/);
+        assert.match(items[1], /gemini +Not found/);
+        return items[0];
+      },
+    };
+    await run(io, ["connect"]);
+    assert.match(output.pop(), /Sign-in is unverified/);
+    await run(io, ["ai"]);
+    assert.match(output.pop(), /codex +Selected/);
+    await assert.rejects(run(io, ["connect", "gemini"]), /was not found/);
+    await run(io, ["disconnect", "codex"]);
+  } finally {
+    process.env.PATH = before;
+  }
+});
+test("input and hints differ from Hive at each color depth", () => {
+  const { paint } = mod("ui");
+  for (const depth of [4, 8, 24])
+    assert.equal(
+      new Set(["Input", "Muted", "Hive"].map((role) => paint("a", role, depth)))
+        .size,
+      3,
+    );
+  assert.equal(paint("a", "Input", 1), "a");
+});
 const { parse, fuzzy, names } = mod("commands"),
   { safe, clean, scan } = mod("files"),
   { load } = mod("store"),

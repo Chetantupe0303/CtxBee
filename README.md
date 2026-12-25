@@ -20,6 +20,10 @@ Open a trusted project in your terminal and run `ctxbee`. In VS Code open the be
 
 ## First session
 
+Press **Enter** at an empty prompt for a menu. Use the arrows to highlight a task, Enter to choose it and Escape to go back. Choose **Choose a project folder** to open a saved project or paste a folder path. Choose **Add an AI tool** to see installed tools. Selecting a tool saves your preference. Sign in separately in the provider's terminal.
+
+Typed commands appear in cyan, hints in gray, and responses in your terminal's default color. Use Ctrl+K for the complete command list.
+
 ```text
 start
 memory

@@ -10,6 +10,8 @@ Plan: shared commands and storage → interactive terminal → project continuit
 
 ## Windows verification
 
+Guided setup update: 14 tests passed, including provider states, terminal colors and home-folder guards. Verified keyboard navigation from the blank prompt through Add an AI tool and Codex selection in an isolated terminal session. Sign-in remains provider-managed.
+
 The redesigned six-second intro runs on every interactive launch with motion enabled. The bee appears at 400 ms. Windows terminal checks covered first-run onboarding, replay, early return to the prompt and exit. The current suite passes 11 tests including onboarding and frame bounds.
 
 Node 22.23.2 and pnpm 12.29.0. Install, build, typecheck, formatting lint and 10 Node tests passed. Tested piped shell and interactive Tab, arrow selection, Enter and exit. Added regression coverage for prefixed Tab completion. Tested dashboard line bounds at 60, 80, 100, 120 and 160 columns.
