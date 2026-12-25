@@ -21,6 +21,7 @@ export function load(root: string) {
   const state: {
     projects: Project[];
     connected: string[];
+    preferred?: string;
     history: string[];
     theme: string;
     quiet?: boolean;
@@ -36,6 +37,12 @@ export function load(root: string) {
     events: [],
     tasks: [],
   };
+  // Existing project choices win. Older installations may have only one tool.
+  const preferred =
+    state.preferred ??
+    (state.connected.length === 1 ? state.connected[0] : undefined);
+  if (!p.provider && preferred && state.connected.includes(preferred))
+    p.provider = preferred;
   function save(command?: string) {
     if (command && names.includes(command))
       state.history = [

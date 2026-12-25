@@ -38,6 +38,7 @@ export async function run(io: IO, words: string[]) {
       throw Error("Cancelled");
   };
   const register = (project = p) => {
+    if (needsProject(project.root)) return;
     s.projects = [
       project,
       ...s.projects.filter((x) => x.root !== project.root),
@@ -57,6 +58,20 @@ export async function run(io: IO, words: string[]) {
   let result = "",
     launch: (() => void) | undefined;
   const arg = args.join(" ");
+  function opened(root: string) {
+    const project = load(root).p;
+    project.provider ??= p.provider;
+    if (!s.projects.some((x) => x.title === project.title && x.root !== root))
+      register(project);
+    io.root = root;
+    return (
+      "Opened " +
+      project.title +
+      (project.provider ? " with " + project.provider + " selected." : ".") +
+      "\n" +
+      root
+    );
+  }
   switch (name) {
     case "home":
     case "status":
@@ -88,13 +103,8 @@ export async function run(io: IO, words: string[]) {
     case "sync":
       if (s.projects.some((x) => x.title === p.title && x.root !== r))
         throw Error("Run rename NEW_NAME first");
-      result =
-        "Project memory ready.\n" +
-        sync(r) +
-        "\nNext: " +
-        (p.provider
-          ? "type context to review project files."
-          : "type connect to add an AI tool.");
+      sync(r);
+      result = "Project memory ready. Type memory to read it.";
       register();
       break;
     case "memory":
@@ -138,9 +148,7 @@ export async function run(io: IO, words: string[]) {
         const root = fs.realpathSync(target);
         if (needsProject(root))
           throw Error("Select a project inside that folder.");
-        io.root = root;
-        result =
-          "Opened " + root + "\nNext: type start to create project memory.";
+        result = opened(root);
         break;
       }
       const x = s.projects.find((x) => x.title === title)!;
@@ -151,13 +159,7 @@ export async function run(io: IO, words: string[]) {
         s.projects = s.projects.filter((y) => y !== x);
         result = "Unregistered";
       } else {
-        io.root = fs.realpathSync(x.root);
-        register(x);
-        result =
-          "Opened " +
-          x.root +
-          " for this session.\nNext: " +
-          (!read(io.root) ? "start" : !x.provider ? "connect" : "resume");
+        result = opened(fs.realpathSync(x.root));
       }
       break;
     }
@@ -229,6 +231,32 @@ export async function run(io: IO, words: string[]) {
           " · c " +
           (locate("c") || "check shell aliases");
       break;
+    case "launch": {
+      if (needsProject(r)) throw Error("Open a project first.");
+      if (s.offline)
+        throw Error("Offline mode is on. Type offline off to allow launching.");
+      if (!p.provider) throw Error("Choose an AI tool first with connect.");
+      const n = p.provider,
+        a = adapter(n);
+      if (!a.launchable)
+        throw Error("Open " + n + " manually in your project terminal.");
+      io.show(
+        "Open " +
+          n +
+          " in " +
+          r +
+          "?\nIt can read this folder. No handoff is sent.\n" +
+          a.target,
+      );
+      const choice = await pick("Allow access to this project?", [
+        "Go back",
+        "Open " + n,
+      ]);
+      if (choice === "Go back") return;
+      const model = n === "ollama" ? await io.ask("Installed model") : "";
+      launch = () => io.launch(n, r, model);
+      break;
+    }
     case "connect":
     case "local":
     case "switch":
@@ -261,6 +289,7 @@ export async function run(io: IO, words: string[]) {
         );
       if (name === "disconnect") {
         s.connected = s.connected.filter((x) => x !== n);
+        if (s.preferred === n) delete s.preferred;
         for (const x of s.projects) if (x.provider === n) delete x.provider;
         result =
           "Removed " + n + " from CtxBee. Your provider login is unchanged.";
@@ -279,25 +308,18 @@ export async function run(io: IO, words: string[]) {
             ".",
         );
       if (!s.connected.includes(n)) s.connected.push(n);
+      s.preferred = n;
       p.provider = n;
       register();
       result =
         n +
-        " selected for " +
-        p.title +
-        ".\n" +
+        " selected. " +
         (n === "ollama"
-          ? "Check local models in a separate terminal with ollama list."
-          : "Sign-in is unverified. In another terminal, run " +
-            (n === "codex"
-              ? "codex login status. If signed out, run codex login."
-              : binary + " to check your sign-in.")) +
-        "\nNext: " +
-        (needsProject(r)
-          ? "type open to choose your project."
-          : !read(r)
-            ? "type start to create project memory."
-            : "type resume to preview a handoff.");
+          ? "Use ollama list to check local models."
+          : "Sign-in is unverified. " +
+            (adapter(n).launchable
+              ? "Sign in inside " + n + " if asked."
+              : "Run " + binary + " in another terminal to sign in."));
       break;
     }
     case "offline":
@@ -348,7 +370,7 @@ export async function run(io: IO, words: string[]) {
         a.launchable &&
         s.connected.includes(n) &&
         (await pick(
-          "Launch " + a.file + " in " + r + "? Provider can read workspace.",
+          "Launch " + a.target + " in " + r + "? Provider can read workspace.",
           ["Skip", "Launch"],
         )) === "Launch"
       ) {

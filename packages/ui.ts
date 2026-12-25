@@ -2,6 +2,8 @@ import { load } from "./store";
 import { git, clean, needsProject } from "./files";
 import { saves } from "./checkpoints";
 import { read } from "./memory";
+import { adapter } from "./providers";
+import fs from "node:fs";
 export const themes = new Map(
   Object.entries({
     Hive: "ffbf38",
@@ -166,11 +168,33 @@ export function frame(
     lines.join("\r\n")
   );
 }
+export function nextAction({ p, state }: ReturnType<typeof load>) {
+  if (needsProject(p.root)) {
+    const recent = state.projects.find(
+      (x) =>
+        !needsProject(x.root) &&
+        fs.statSync(x.root, { throwIfNoEntry: false })?.isDirectory(),
+    );
+    return recent
+      ? { label: "open " + recent.title, words: ["open", recent.title] }
+      : { label: "choose your project folder", words: ["open"] };
+  }
+  if (!read(p.root))
+    return { label: "create project memory", words: ["start"] };
+  if (state.offline)
+    return { label: "review project memory", words: ["memory"] };
+  if (!p.provider || !adapter(p.provider).file)
+    return { label: "choose an AI tool", words: ["connect"] };
+  if (adapter(p.provider).launchable)
+    return { label: "open " + p.provider, words: ["launch"] };
+  return { label: "prepare notes for " + p.provider, words: ["resume"] };
+}
 export function dashboard(
-  { p, state }: ReturnType<typeof load>,
+  data: ReturnType<typeof load>,
   width: number,
   ascii = false,
 ) {
+  const { p, state } = data;
   const memory = read(p.root);
   const list = [
     (ascii ? "[B]" : "⣠⣶◆⣶⣄") +
@@ -183,31 +207,15 @@ export function dashboard(
     "Selected    " +
       (p.provider || "none") +
       (state.offline ? " (offline)" : ""),
-    "AI tools    " + (state.connected.join(", ") || "none added"),
-    "Memory      " + (memory ? "ready" : "not set up"),
-    ...(memory
-      ? [
-          "Objective   " +
-            (memory.match(/^Objective: *(.*)$/m)?.[1] ||
-              "Set an objective in memory.md"),
-        ]
+    ...(needsProject(p.root)
+      ? []
+      : ["Memory      " + (memory ? "ready" : "not set up")]),
+    ...(memory && saves(p.root).length
+      ? ["Checkpoint  " + saves(p.root)[0]]
       : []),
-    "Checkpoint  " + (saves(p.root)[0] || "none"),
-    "Recent      " +
-      (state.projects
-        .slice(0, width >= 100 ? 6 : 2)
-        .map((x) => x.title)
-        .join(" / ") || "none"),
     "",
-    "Next        " +
-      (needsProject(p.root)
-        ? "open    Choose your project folder"
-        : !memory
-          ? "start   Create project memory"
-          : !p.provider
-            ? "connect   Choose an AI tool"
-            : "resume   Review a handoff"),
-    "Enter  Menu    Tab  Complete    F1  Help    Ctrl+D  Exit",
+    "Next        Press Enter to " + nextAction(data).label,
+    "menu  More options    /  All commands    Ctrl+D  Exit",
   ];
   return list.map((s) => clean(s).slice(0, width - 1)).join("\n");
 }

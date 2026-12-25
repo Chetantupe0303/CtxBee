@@ -3,10 +3,9 @@ import readline from "node:readline";
 import { stdin as input, stdout as out } from "node:process";
 import { run, IO } from "../packages/run";
 import { commands, complete, fuzzy } from "../packages/commands";
-import { clean, needsProject } from "../packages/files";
-import { read } from "../packages/memory";
+import { clean } from "../packages/files";
 import { load } from "../packages/store";
-import { paint, frame, introMs } from "../packages/ui";
+import { paint, frame, introMs, nextAction } from "../packages/ui";
 import { adapter, locate } from "../packages/providers";
 const flags = process.argv.slice(2),
   args = flags.filter(
@@ -75,7 +74,7 @@ function interact(
     }
   });
 }
-async function prompt(label: string, shell = false) {
+async function prompt(label: string, shell = false, suggestion = "") {
   if (!tty) {
     const line = await lines!.next();
     if (line.done) throw Error("exit");
@@ -90,7 +89,7 @@ async function prompt(label: string, shell = false) {
       const hint = shell
         ? buf
           ? complete(buf).slice(buf.length)
-          : "Enter for menu"
+          : suggestion
         : "";
       const room = Math.max(1, Math.floor(out.columns * 0.65));
       const left = buf.slice(0, pos).slice(-room);
@@ -250,9 +249,7 @@ const io: IO = {
     );
     if (!d.state.seen) {
       io.show(
-        locate("c")
-          ? "c is taken. Try shortcut set cb"
-          : "Welcome to CtxBee. Press Enter at the prompt to get started.",
+        locate("c") ? "c is taken. Try shortcut set cb" : "Welcome to CtxBee.",
       );
       d.state.seen = true;
       d.save();
@@ -272,26 +269,25 @@ async function main() {
         if (result === "clear" && tty) console.clear();
       }
       if (args.length) break;
-      const { state, p } = load(io.root);
+      const data = load(io.root);
+      const { state, p } = data;
+      const next = nextAction(data);
       loadTheme = state.theme;
       words = [];
       const line = (
         await prompt(
           clean(p.title + " · " + (p.provider || "local files") + " › "),
           true,
+          clean("Enter to " + next.label + "   ·   menu"),
         )
       ).trim();
-      if (tty && (!line || line === "menu")) {
-        const first = needsProject(io.root)
-          ? "open"
-          : !read(io.root)
-            ? "start"
-            : !p.provider
-              ? "connect"
-              : "resume";
+      if (tty && !line) words = next.words;
+      else if (tty && line === "menu") {
+        const first = next.words[0];
         const keys = [
           ...new Set([
             first,
+            "launch",
             "open",
             "start",
             "connect",

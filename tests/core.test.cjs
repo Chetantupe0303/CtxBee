@@ -9,6 +9,47 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bee-")),
 process.env.CTXBEE_HOME = path.join(tmp, "data");
 fs.mkdirSync(r);
 const mod = (n) => require("../dist/packages/" + n);
+test("Enter reopens a project with the preferred tool and asks before launch", async () => {
+  const { run } = mod("run"),
+    { nextAction } = mod("ui");
+  const bin = path.join(tmp, "tools");
+  fs.mkdirSync(bin);
+  fs.writeFileSync(
+    path.join(bin, process.platform === "win32" ? "codex.exe" : "codex"),
+    "",
+    { mode: 0o700 },
+  );
+  const before = process.env.PATH;
+  const home = os.homedir(),
+    project = path.join(tmp, "demo app");
+  fs.mkdirSync(project);
+  let launches = 0;
+  const io = {
+    root: home,
+    show: () => {},
+    pick: async () => "Go back",
+    launch: () => launches++,
+  };
+  try {
+    process.env.PATH = bin;
+    await run(io, ["connect", "codex"]);
+    await run(io, ["open", project]);
+    assert.equal(load(io.root).p.provider, "codex");
+    assert.deepEqual(nextAction(load(home)).words, ["open", "demo app"]);
+    assert.deepEqual(nextAction(load(io.root)).words, ["start"]);
+    await run(io, ["start"]);
+    assert.deepEqual(nextAction(load(io.root)).words, ["launch"]);
+    await run(io, ["launch"]);
+    assert.equal(launches, 0);
+    io.pick = async () => "Open codex";
+    await run(io, ["launch"]);
+    assert.equal(launches, 1);
+    await run(io, ["disconnect", "codex"]);
+    assert.equal(load(io.root).p.provider, undefined);
+  } finally {
+    process.env.PATH = before;
+  }
+});
 test("guard home and drive roots and guide users to a project", async () => {
   const { run } = mod("run");
   assert.throws(() => scan(os.homedir()), /project folder/);
