@@ -1,4 +1,4 @@
-export const commands=`start init setup:Index current folder
+export const commands = `start init setup:Index current folder
 home:Show dashboard
 help ?:Browse commands
 status:Inspect current project
@@ -41,15 +41,40 @@ shortcut:Manage shell shortcut
 doctor:Inspect environment
 update:Query npm version
 version:Show version
-privacy:Manage local records`.split('\n').map(row=>{const [keys,label]=row.split(':');const [name,...aliases]=keys.split(' ');return {name,aliases,label}})
-export const names=commands.flatMap(c=>[c.name,...c.aliases])
-export function parse(words:string[]){
- const [key='home',...args]=words.slice(['ctxbee','c'].includes(words[0])?1:0)
- return {name:commands.find(c=>c.name===key||c.aliases.includes(key))?.name,args,key}
+privacy:Manage local records`
+  .split("\n")
+  .map((row) => {
+    const [keys, label] = row.split(":");
+    const [name, ...aliases] = keys.split(" ");
+    return { name, aliases, label };
+  });
+export const names = commands.flatMap((c) => [c.name, ...c.aliases]);
+export function parse(words: string[]) {
+  const [key = "home", ...args] = words.slice(
+    ["ctxbee", "c"].includes(words[0]) ? 1 : 0,
+  );
+  return {
+    name: commands.find((c) => c.name === key || c.aliases.includes(key))?.name,
+    args,
+    key,
+  };
 }
-export function fuzzy(q:string,list=names){
- function distance(s:string){let d=Array.from({length:s.length+1},(_,i)=>i)
- for(const a of q.toLowerCase().slice(0,64)){let n=[d[0]+1];for(let i=0;i<s.length;i++)n.push(Math.min(n[i]+1,d[i+1]+1,d[i]+Number(a!==s[i].toLowerCase())));d=n}
- return s.toLowerCase().startsWith(q.toLowerCase())?-1:d[s.length]}
- return [...list].sort((a,b)=>distance(a)-distance(b))
+export function fuzzy(q: string, list = names) {
+  function distance(s: string) {
+    let d = Array.from({ length: s.length + 1 }, (_, i) => i);
+    for (const a of q.toLowerCase().slice(0, 64)) {
+      let n = [d[0] + 1];
+      for (let i = 0; i < s.length; i++)
+        n.push(
+          Math.min(
+            n[i] + 1,
+            d[i + 1] + 1,
+            d[i] + Number(a !== s[i].toLowerCase()),
+          ),
+        );
+      d = n;
+    }
+    return s.toLowerCase().startsWith(q.toLowerCase()) ? -1 : d[s.length];
+  }
+  return [...list].sort((a, b) => distance(a) - distance(b));
 }
