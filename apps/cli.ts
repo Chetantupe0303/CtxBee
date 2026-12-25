@@ -5,14 +5,17 @@ import { run, IO } from "../packages/run";
 import { commands, complete, fuzzy } from "../packages/commands";
 import { clean } from "../packages/files";
 import { load } from "../packages/store";
-import { paint, frame } from "../packages/ui";
+import { paint, frame, introMs } from "../packages/ui";
 import { adapter, locate } from "../packages/providers";
 const flags = process.argv.slice(2),
   args = flags.filter(
     (a) => !["--plain", "--no-animation", "--no-color"].includes(a),
   );
 const tty = input.isTTY && out.isTTY;
-const plain = !tty || flags.includes("--plain") || process.env.TERM === "dumb";
+const plain =
+  !tty ||
+  flags.includes("--plain") ||
+  (process.env.TERM === "dumb" && process.platform !== "win32");
 const depth =
   plain || flags.includes("--no-color") || "NO_COLOR" in process.env
     ? 1
@@ -27,12 +30,18 @@ function interact(
   delay = 0,
 ) {
   return new Promise<string>((resolve, reject) => {
-    let timer: NodeJS.Timeout;
+    let timer: NodeJS.Timeout, refresh: NodeJS.Timeout;
     const render = () => {
-      out.write("\x1b[0J" + draw());
+      if (out.writableNeedDrain) return;
+      const body = draw();
+      if (!delay) return void out.write("\x1b[0J" + body);
+      // Keep the cursor at the frame origin without swapping console buffers.
+      const up = body.split("\n").length - 1;
+      out.write(body + "\r" + (up ? "\x1b[" + up + "A" : ""));
     };
     const finish = (v: string, error = false) => {
       clearTimeout(timer);
+      clearInterval(refresh);
       input.off("keypress", press);
       out.off("resize", render);
       input.setRawMode(false);
@@ -43,6 +52,7 @@ function interact(
     };
     function press(s: string, k: readline.Key) {
       if (k.ctrl && k.name === "d") return finish("exit", true);
+      if (delay) return finish("");
       if (k.name === "escape" || (k.ctrl && k.name === "c"))
         return finish("Cancelled", true);
       const v = handle(k, s);
@@ -55,7 +65,10 @@ function interact(
     out.on("resize", render);
     out.write("\x1b[?25l");
     render();
-    if (delay) timer = setTimeout(() => finish(""), delay);
+    if (delay) {
+      refresh = setInterval(render, 50);
+      timer = setTimeout(() => finish(""), delay);
+    }
   });
 }
 async function prompt(label: string, shell = false) {
@@ -116,8 +129,35 @@ const io: IO = {
     return out.columns || 80;
   },
   ascii: plain,
-  show(s) {
+  show(s, isDashboard) {
     const value = clean(s);
+    if (isDashboard && !plain) {
+      const accent = (s: string) => paint(s, loadTheme, depth);
+      const muted = (s: string) =>
+        paint(s, "Muted", loadTheme === "Monochrome" ? 1 : depth);
+      const lines = value.split("\n");
+      const head = lines.shift()!;
+      const keys = lines.pop()!;
+      const rule = muted("─".repeat(Math.min(68, io.width - 1)));
+      console.log(
+        [
+          "",
+          accent(head),
+          rule,
+          ...lines
+            .filter(Boolean)
+            .map((line) =>
+              line.startsWith("Next ")
+                ? "\n" + accent("◆ Next      " + line.slice(12))
+                : muted(line.slice(0, 12)) + line.slice(12),
+            ),
+          rule,
+          muted(keys),
+          "",
+        ].join("\n"),
+      );
+      return;
+    }
     console.log(
       paint(
         plain ? value.replace(/[^\x00-\x7f]/g, "-") : value,
@@ -183,21 +223,13 @@ const io: IO = {
       io.show("CtxBee · One context. Every AI.");
       return;
     }
-    const fast = d.state.seen && !args.length;
-    let t = fast ? 19 : 0;
-    const timer = setInterval(() => {
-      t++;
-      input.emit("keypress", "", { name: "tick" });
-    }, 55);
-    try {
-      await interact(
-        () => paint(frame(t, io.width), loadTheme, depth) + "\r\x1b[6A",
-        (k) => (k.name === "tick" ? undefined : ""),
-        fast ? 440 : 1760,
-      );
-    } finally {
-      clearInterval(timer);
-    }
+    const start = performance.now();
+    await interact(
+      () =>
+        frame(performance.now() - start, io.width, out.rows, loadTheme, depth),
+      () => "",
+      introMs,
+    );
     if (!d.state.seen) {
       io.show(
         locate("c")

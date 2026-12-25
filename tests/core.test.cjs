@@ -85,8 +85,28 @@ test("dashboard bounds and animated wings", () => {
   for (const w of [60, 80, 100, 120, 160])
     for (const line of dashboard(load(r), w).split("\n"))
       assert.ok(line.length < w);
-  assert.notEqual(frame(24, 80), frame(27, 80));
-  assert.match(frame(26, 80), /One context/);
+  const { introMs } = mod("ui");
+  assert.ok(introMs - 400 >= 5000);
+  assert.notEqual(frame(2000, 80), frame(2250, 80));
+  for (const [width, height] of [
+    [36, 13],
+    [60, 17],
+    [80, 24],
+    [100, 30],
+    [160, 42],
+  ]) {
+    for (const ms of [400, 2200, 3990, introMs - 1]) {
+      const screen = frame(ms, width, height);
+      assert.match(screen, /▼/);
+      if (ms >= 1500) assert.match(screen, /One context\. Every AI\./);
+      const rows = screen.split("\r\n");
+      assert.ok(
+        rows.length < height && rows.every((row) => row.length < width),
+      );
+    }
+  }
+  assert.doesNotMatch(frame(2400, 80, 24, "Monochrome", 24), /\x1b/);
+  assert.match(frame(2400, 80, 24, "Hive", 24), /\x1b\[38;2;/);
 });
 test("persistent shell strips command arguments from history", () => {
   const cli = path.resolve("dist/apps/cli.js");
@@ -110,3 +130,20 @@ require("node:test")("complete prefixed commands", () => {
   const { complete } = require("../dist/packages/commands");
   require("node:assert/strict").equal(complete("c th"), "c theme");
 });
+require("node:test")(
+  "first intro can persist onboarding without a stale second save",
+  async () => {
+    await mod("run").run(
+      {
+        root: r,
+        async intro() {
+          const d = load(r);
+          d.state.seen = true;
+          d.save();
+        },
+      },
+      ["intro"],
+    );
+    assert.equal(load(r).state.seen, true);
+  },
+);

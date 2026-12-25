@@ -16,7 +16,7 @@ export interface IO {
   ascii: boolean;
   pick: (title: string, items: string[]) => Promise<string>;
   ask: (title: string) => Promise<string>;
-  show: (s: string) => void;
+  show: (s: string, dashboard?: boolean) => void;
   intro: () => Promise<void>;
   launch: (name: string, root: string, model: string) => void;
 }
@@ -65,8 +65,8 @@ export async function run(io: IO, words: string[]) {
     case "exit":
       return name;
     case "intro":
-      await io.intro();
-      break;
+      // Onboarding may persist preferences while the animation runs.
+      return io.intro();
     case "theme":
       s.theme = result = await pick("Theme", [...themes.keys()], arg);
       break;
@@ -331,6 +331,6 @@ export async function run(io: IO, words: string[]) {
       }
   }
   d.save(name);
-  if (result) io.show(result);
+  if (result) io.show(result, name === "home" || name === "status");
   launch?.();
 }

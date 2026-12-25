@@ -10,6 +10,8 @@ Plan: shared commands and storage → interactive terminal → project continuit
 
 ## Windows verification
 
+The redesigned six-second intro runs on every interactive launch with motion enabled. The bee appears at 400 ms. Windows terminal checks covered first-run onboarding, replay, early return to the prompt and exit. The current suite passes 11 tests including onboarding and frame bounds.
+
 Node 22.23.2 and pnpm 12.29.0. Install, build, typecheck, formatting lint and 10 Node tests passed. Tested piped shell and interactive Tab, arrow selection, Enter and exit. Added regression coverage for prefixed Tab completion. Tested dashboard line bounds at 60, 80, 100, 120 and 160 columns.
 
 Created ctxbee-0.1.0.tgz with npm pack using a workspace cache. Built ctxbee.vsix with vsce and ran the bundled CLI doctor from an isolated extraction after correcting the missing ignore module. Codex CMD wrapper detected. No remote publication.
