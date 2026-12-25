@@ -1,0 +1,333 @@
+import fs from "node:fs";
+import path from "node:path";
+import { commands, fuzzy, parse } from "./commands";
+import { load } from "./store";
+import { clean, git, scan } from "./files";
+import { sync, notes, read, folder } from "./memory";
+import { snapshot, changes, saves } from "./checkpoints";
+import { adapter, providers, locate } from "./providers";
+import { pack, budgets } from "./context";
+import { dashboard, themes } from "./ui";
+import { shortcut } from "./shortcut";
+import { explain, sprint } from "./study";
+export interface IO {
+  root: string;
+  width: number;
+  ascii: boolean;
+  pick: (title: string, items: string[]) => Promise<string>;
+  ask: (title: string) => Promise<string>;
+  show: (s: string) => void;
+  intro: () => Promise<void>;
+  launch: (name: string, root: string, model: string) => void;
+}
+export async function run(io: IO, words: string[]) {
+  const { name, args, key } = parse(words);
+  if (!name)
+    throw Error("Unknown command. Did you mean " + fuzzy(key)[0] + "?");
+  const r = io.root,
+    d = load(r),
+    { state: s, p } = d;
+  const pick = async (title: string, items: string[], arg?: string) => {
+    if (!items.length) throw Error("No choices available for " + title);
+    const v = arg || (await io.pick(title, items));
+    if (!items.includes(v)) throw Error("Select one of " + items.join(", "));
+    return v;
+  };
+  const confirm = async (title: string) => {
+    if ((await pick(title, ["Cancel", "Approve"])) !== "Approve")
+      throw Error("Cancelled");
+  };
+  const register = (project = p) => {
+    s.projects = [
+      project,
+      ...s.projects.filter((x) => x.root !== project.root),
+    ];
+  };
+  const all = [...providers.keys()];
+  const projects = s.projects.map((x) => x.title);
+  let result = "",
+    launch: (() => void) | undefined;
+  const arg = args.join(" ");
+  switch (name) {
+    case "home":
+    case "status":
+      result = dashboard(d, io.width, io.ascii);
+      break;
+    case "help":
+      result = commands
+        .map((c) => c.name.padEnd(13) + c.label + "  " + c.aliases.join(" "))
+        .join("\n");
+      break;
+    case "version":
+      result = "0.1.0";
+      break;
+    case "clear":
+    case "exit":
+      return name;
+    case "intro":
+      await io.intro();
+      break;
+    case "theme":
+      s.theme = result = await pick("Theme", [...themes.keys()], arg);
+      break;
+    case "settings":
+      s.quiet =
+        (await pick("Motion", ["reduced", "normal"], arg)) === "reduced";
+      result = "Motion saved";
+      break;
+    case "start":
+    case "sync":
+      if (s.projects.some((x) => x.title === p.title && x.root !== r))
+        throw Error("Run rename NEW_NAME first");
+      result = "Memory: " + sync(r);
+      register();
+      break;
+    case "memory":
+      result = notes(r) + "\n" + (read(r) || "Run start");
+      break;
+    case "projects":
+    case "recent":
+      result =
+        s.projects.map((x) => x.title + "  " + x.root).join("\n") ||
+        "Run start";
+      break;
+    case "open":
+    case "remove": {
+      const title = await pick("Project", projects, arg);
+      const x = s.projects.find((x) => x.title === title)!;
+      if (name === "remove") {
+        await confirm(
+          "Unregister " + title + "? Files and local backups remain.",
+        );
+        s.projects = s.projects.filter((y) => y !== x);
+        result = "Unregistered";
+      } else {
+        io.root = fs.realpathSync(x.root);
+        register(x);
+        result = "Selected " + x.root + " for this session";
+      }
+      break;
+    }
+    case "rename": {
+      const label = arg || (await io.ask("New project name"));
+      if (!label.trim() || projects.includes(label))
+        throw Error("Choose a unique name");
+      p.title = result = label;
+      register();
+      break;
+    }
+    case "history":
+      result = [git(r, "log", "-10", "--oneline"), ...p.events].join("\n");
+      break;
+    case "diff":
+      result =
+        git(r, "status", "--short") +
+        "\n" +
+        git(r, "diff", "--no-ext-diff", "--no-textconv", "HEAD");
+      break;
+    case "save":
+      result = snapshot(r, arg || "checkpoint");
+      break;
+    case "saves":
+      result = saves(r).join("\n") || "No checkpoints";
+      break;
+    case "undo":
+    case "restore": {
+      const id = await pick("Checkpoint", saves(r), args[0]);
+      const list = changes(r, id);
+      if (!list.length) {
+        result = "No changed existing files";
+        break;
+      }
+      const file = await pick(
+        "Changed file",
+        list.map((x) => x.f),
+        args.slice(1).join(" "),
+      );
+      const item = list.find((x) => x.f === file)!;
+      io.show(item.preview);
+      if (name === "restore") {
+        await confirm("Replace " + file + " after creating recovery snapshot?");
+        result = item.restore();
+      }
+      break;
+    }
+    case "ai":
+    case "usage":
+    case "doctor":
+      result = all
+        .map((n) => {
+          const a = adapter(n);
+          return (
+            n +
+            (s.connected.includes(n) ? " * " : " ") +
+            (a.file || "not found") +
+            " · " +
+            a.capabilities
+          );
+        })
+        .join("\n");
+      if (name === "doctor")
+        result +=
+          "\nNode " +
+          process.version +
+          " · Git " +
+          git(r, "--version") +
+          " · c " +
+          (locate("c") || "check shell aliases");
+      break;
+    case "connect":
+    case "local":
+    case "switch":
+    case "disconnect": {
+      const n = await pick(
+        "Provider",
+        name === "connect" || name === "local" ? all : s.connected,
+        name === "local" ? "ollama" : arg,
+      );
+      if (name === "disconnect") {
+        s.connected = s.connected.filter((x) => x !== n);
+        for (const x of s.projects) if (x.provider === n) delete x.provider;
+        result = "Forgot " + n;
+        break;
+      }
+      if (!adapter(n).file)
+        throw Error(
+          "Install " +
+            providers.get(n) +
+            " and sign in there first. Use handoff for manual transfer.",
+        );
+      if (!s.connected.includes(n)) s.connected.push(n);
+      p.provider = n;
+      register();
+      result = n + " selected. Authentication and limits managed in provider.";
+      break;
+    }
+    case "offline":
+      s.offline = (await pick("Offline", ["on", "off"], arg || "on")) === "on";
+      result = "Offline: " + s.offline;
+      break;
+    case "optimize":
+    case "context":
+    case "resume":
+    case "handoff": {
+      if (name === "optimize") {
+        p.mode = await pick("Budget", [...budgets.keys()], arg);
+        register();
+      }
+      const manual =
+        p.mode === "Manual" ? [await pick("File", [...scan(r).keys()])] : [];
+      const context = pack(r, p.mode, manual);
+      if (name === "optimize") {
+        result = context.report;
+        break;
+      }
+      if (name === "context") {
+        result = context.report + "\n" + context.body;
+        break;
+      }
+      const n = await pick("Destination", all, arg || p.provider);
+      let body = context.body;
+      while (true) {
+        io.show(context.report + "\n" + body);
+        const action = await pick("Local prompt for " + n, [
+          "Cancel",
+          "Edit objective",
+          "Approve export",
+        ]);
+        if (action === "Cancel") return;
+        if (action === "Approve export") break;
+        body = clean(await io.ask("Objective")) + "\n" + context.body;
+      }
+      const file = path.join(folder(r), "handoff-" + Date.now() + ".md");
+      fs.writeFileSync(file, body, { flag: "wx", mode: 0o600 });
+      p.events.unshift(new Date().toISOString() + " exported for " + n);
+      register();
+      result = "Review and paste manually from " + file;
+      const a = adapter(n);
+      if (
+        name === "resume" &&
+        !s.offline &&
+        a.launchable &&
+        s.connected.includes(n) &&
+        (await pick(
+          "Launch " + a.file + " in " + r + "? Provider can read workspace.",
+          ["Skip", "Launch"],
+        )) === "Launch"
+      ) {
+        const model = n === "ollama" ? await io.ask("Installed model") : "";
+        launch = () => io.launch(n, r, model);
+        p.provider = n;
+      }
+      break;
+    }
+    case "shortcut": {
+      const op = await pick("Shortcut", ["enable", "disable", "set"], args[0]);
+      const n =
+        op === "set" ? args[1] || (await io.ask("Alias")) : s.shortcut || "c";
+      result = shortcut(n, op === "disable");
+      if (op === "disable") delete s.shortcut;
+      else if (!locate(n)) s.shortcut = n;
+      break;
+    }
+    case "privacy": {
+      result =
+        "Local data: " + folder(r) + " · snapshots include raw eligible files";
+      if (
+        (await pick("Project data", ["Inspect", "Delete"], arg)) === "Delete"
+      ) {
+        await confirm(
+          "Delete local notes, snapshots and exports for " + r + "?",
+        );
+        for (const f of fs.readdirSync(folder(r)))
+          if (/^(memory\.md|handoff-\d+\.md|.*\.snapshot)$/.test(f))
+            fs.unlinkSync(path.join(folder(r), f));
+        s.projects = s.projects.filter((x) => x.root !== r);
+        result = "Project records deleted";
+      }
+      break;
+    }
+    case "hackathon":
+      result = sprint(p, args) + "\n" + git(r, "log", "-3", "--oneline");
+      register();
+      break;
+    case "learn":
+      result = read(r) || "Run start, then try explain or quiz";
+      break;
+    case "explain":
+    case "quiz":
+    case "viva":
+    case "interview": {
+      const files = scan(r),
+        f = await pick("Source", [...files.keys()], arg);
+      if (name === "explain") result = explain(files.get(f)!);
+      else if (name === "quiz") {
+        await io.ask("What is the first declaration in " + f + "?");
+        result = "Compare your answer:\n" + explain(files.get(f)!);
+      } else
+        result =
+          "What responsibility does " +
+          f +
+          " own?\n" +
+          (name === "viva"
+            ? "Which dependencies does it use?"
+            : "How would you test failures and improve performance?");
+      break;
+    }
+    case "update":
+      if (s.offline) throw Error("Offline");
+      await confirm("Check public npm registry for ctxbee?");
+      {
+        const res = await fetch("https://registry.npmjs.org/ctxbee/latest", {
+          signal: AbortSignal.timeout(5000),
+        });
+        result = res.ok
+          ? "Registry version: " +
+            ((await res.json()) as { version: string }).version
+          : "Registry returned " + res.status;
+      }
+  }
+  d.save(name);
+  if (result) io.show(result);
+  launch?.();
+}
