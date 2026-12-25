@@ -1,0 +1,108 @@
+const test = require("node:test"),
+  assert = require("node:assert/strict"),
+  fs = require("node:fs"),
+  path = require("node:path"),
+  os = require("node:os"),
+  cp = require("node:child_process");
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bee-")),
+  r = path.join(tmp, "sample");
+process.env.CTXBEE_HOME = path.join(tmp, "data");
+fs.mkdirSync(r);
+const mod = (n) => require("../dist/packages/" + n);
+const { parse, fuzzy, names } = mod("commands"),
+  { safe, clean, scan } = mod("files"),
+  { load } = mod("store"),
+  { frame, dashboard } = mod("ui");
+function write(f, s) {
+  fs.writeFileSync(path.join(r, f), s);
+}
+write("app.ts", "const value=1");
+write("copy.ts", "const value=1");
+write(".gitignore", "skip.ts");
+write("skip.ts", "ignored");
+write(".ctxbeeignore", "privateDir/");
+write(".env", "danger");
+write("image.bin", "\0");
+test("aliases, suggestions and completion", () => {
+  assert.equal(parse(["c", "swap", "gemini"]).name, "switch");
+  assert.equal(parse([";whoami"]).name, undefined);
+  assert.equal(fuzzy("thme")[0], "theme");
+  assert.equal(
+    names.find((n) => n.startsWith("resu")),
+    "resume",
+  );
+});
+test("rejects unsafe paths and filters content", () => {
+  for (const f of ["../app.ts", "C:\\Windows", "dir\\..\\x", "/x"])
+    assert.throws(() => safe(r, f));
+  assert.deepEqual([...scan(r).keys()].sort(), ["app.ts", "copy.ts"]);
+  assert.equal(clean("API_KEY=abc"), "[redacted]");
+});
+test("sync retains objectives and removes duplicate context", () => {
+  const { sync, read } = mod("memory");
+  fs.writeFileSync(
+    sync(r),
+    read(r).replace("Objective:", "Objective: fix parser"),
+  );
+  sync(r);
+  assert.match(read(r), /fix parser/);
+  const { body } = mod("context").pack(r, "Eco");
+  assert.equal(body.split("const value").length, 2);
+  assert.ok(body.length <= 4000);
+});
+test("restore rechecks contents and creates recovery", () => {
+  const { snapshot, changes, saves } = mod("checkpoints");
+  const id = snapshot(r, "before");
+  write("app.ts", "second");
+  const old = changes(r, id)[0];
+  write("app.ts", "third");
+  assert.throws(() => old.restore());
+  changes(r, id)[0].restore();
+  assert.equal(saves(r).length, 2);
+  assert.equal(scan(r).get("app.ts"), "const value=1");
+});
+test("managed shortcut removal and collisions", () => {
+  const { shortcut } = mod("shortcut");
+  const dir = path.join(process.env.CTXBEE_HOME, "bin");
+  shortcut("beetest");
+  assert.equal(fs.readdirSync(dir).length, 1);
+  shortcut("beetest", true);
+  assert.equal(fs.readdirSync(dir).length, 0);
+  fs.writeFileSync(
+    path.join(dir, process.platform === "win32" ? "beetest.cmd" : "beetest"),
+    "existing",
+  );
+  assert.throws(() => shortcut("beetest"));
+  assert.throws(() => shortcut("evil;"));
+});
+test("provider declarations and invalid binary rejection", () => {
+  const { adapter, locate, providers } = mod("providers");
+  assert.equal(providers.size, 4);
+  assert.match(adapter("antigravity").capabilities, /manual/);
+  assert.equal(locate("../cmd"), undefined);
+});
+test("dashboard bounds and animated wings", () => {
+  for (const w of [60, 80, 100, 120, 160])
+    for (const line of dashboard(load(r), w).split("\n"))
+      assert.ok(line.length < w);
+  assert.notEqual(frame(24, 80), frame(27, 80));
+  assert.match(frame(26, 80), /One context/);
+});
+test("persistent shell strips command arguments from history", () => {
+  const cli = path.resolve("dist/apps/cli.js");
+  const out = cp.execFileSync(process.execPath, [cli, "--plain"], {
+    cwd: r,
+    input: "theme Aurora\nc version\nq\n",
+    encoding: "utf8",
+  });
+  assert.match(out, /Aurora[\s\S]+0\.1\.0/);
+  assert.deepEqual(load(r).state.history.slice(0, 2), ["version", "theme"]);
+});
+test("cancelled handoff writes no prompt", async () => {
+  const { folder } = mod("memory");
+  await mod("run").run(
+    { root: r, pick: async () => "Cancel", show: () => {} },
+    ["resume", "codex"],
+  );
+  assert.ok(!fs.readdirSync(folder(r)).some((x) => x.startsWith("handoff")));
+});
