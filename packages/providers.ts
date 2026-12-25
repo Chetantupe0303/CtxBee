@@ -6,6 +6,8 @@ export const providers = new Map([
   ["gemini", "gemini"],
   ["ollama", "ollama"],
   ["antigravity", "agy"],
+  ["copilot", "copilot"],
+  ["opencode", "opencode"],
 ]);
 export function locate(name: string, env = process.env.PATH ?? "") {
   if (!/^[a-z][a-z0-9_-]*$/i.test(name)) return;
@@ -26,16 +28,14 @@ export function adapter(name: string) {
   const binary = providers.get(name);
   const file = binary && locate(binary);
   // Invoke the installed Node entry directly. Never evaluate a Windows shim.
+  const relative = new Map([
+    ["codex", "@openai/codex/bin/codex.js"],
+    ["copilot", "@github/copilot/npm-loader.js"],
+    ["opencode", "@opencode/cli/bin/opencode.exe"],
+  ]).get(name);
   const entry =
-    file && name === "codex" && /\.cmd$/i.test(file)
-      ? path.join(
-          path.dirname(file),
-          "node_modules",
-          "@openai",
-          "codex",
-          "bin",
-          "codex.js",
-        )
+    file && relative && /\.cmd$/i.test(file)
+      ? path.join(path.dirname(file), "node_modules", relative)
       : undefined;
   const script =
     entry && fs.statSync(entry, { throwIfNoEntry: false })?.isFile()
@@ -58,8 +58,14 @@ export function adapter(name: string) {
       )
         throw Error("Use manual launch or check model name");
       const result = spawnSync(
-        script ? process.execPath : file,
-        script ? [script] : name === "ollama" ? ["run", model] : [],
+        script ? (script.endsWith(".exe") ? script : process.execPath) : file,
+        script
+          ? script.endsWith(".exe")
+            ? []
+            : [script]
+          : name === "ollama"
+            ? ["run", model]
+            : [],
         {
           cwd: root,
           stdio: "inherit",
