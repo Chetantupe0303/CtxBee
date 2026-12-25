@@ -2,8 +2,9 @@
 import path from "node:path";
 import os from "node:os";
 import { names } from "./commands";
-export const base =
-  process.env.CTXBEE_HOME || path.join(os.homedir(), ".ctxbee");
+export const base = path.resolve(
+  process.env.CTXBEE_HOME || path.join(os.homedir(), ".ctxbee"),
+);
 export type Project = {
   root: string;
   title: string;

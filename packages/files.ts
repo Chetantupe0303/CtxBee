@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import ignore from "ignore";
+import { base } from "./store";
 export function git(root: string, ...args: string[]) {
   try {
     return execFileSync(
@@ -25,7 +26,7 @@ export function clean(s: string) {
       /^.*(?:password|secret|api[_-]?key|token\s*[:=]|authorization:|bearer |sk-|gh[pous]_|AKIA|:\/\/[^/\s]+:[^/\s]+@).*$/gim,
       "[redacted]",
     )
-    .replace(/[A-Za-z0-9_+/-]{40,}/g, "[redacted]");
+    .replace(/[A-Za-z0-9_+-]{40,}/g, "[redacted]");
 }
 export function safe(root: string, f: string) {
   if (!f || /[:\\\x00-\x1f]/.test(f)) throw Error("Invalid path");
@@ -43,6 +44,7 @@ export function scan(root: string) {
   const files = new Map<string, string>();
   let bytes = 0;
   function walk(dir: string, rules: ((f: string) => boolean)[]) {
+    if (path.resolve(root, dir) === path.resolve(base)) return;
     const local = ignore();
     for (const n of [".gitignore", ".ctxbeeignore"]) {
       try {

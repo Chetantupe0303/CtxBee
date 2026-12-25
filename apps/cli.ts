@@ -79,7 +79,7 @@ async function prompt(label: string, shell = false) {
       );
       return (
         paint(left, loadTheme, depth) +
-        "▏" +
+        (plain ? "|" : "▏") +
         (buf.slice(pos) + hint).slice(0, Math.floor(out.columns * 0.3)) +
         "\r"
       );

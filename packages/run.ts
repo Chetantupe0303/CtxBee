@@ -267,7 +267,10 @@ export async function run(io: IO, words: string[]) {
         op === "set" ? args[1] || (await io.ask("Alias")) : s.shortcut || "c";
       result = shortcut(n, op === "disable");
       if (op === "disable") delete s.shortcut;
-      else if (!locate(n)) s.shortcut = n;
+      else if (!result.includes("already exists")) {
+        if (s.shortcut && s.shortcut !== n) shortcut(s.shortcut, true);
+        s.shortcut = n;
+      }
       break;
     }
     case "privacy": {
