@@ -1,0 +1,32 @@
+{
+  "name": "ctxbee",
+  "version": "0.1.0",
+  "license": "MIT",
+  "bin": {
+    "ctxbee": "dist/apps/cli.js"
+  },
+  "files": [
+    "dist/apps/cli.js",
+    "dist/packages"
+  ],
+  "engines": {
+    "node": ">=22.15"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "pnpm build && node --test tests/*.test.cjs",
+    "lint": "prettier --check apps packages tests",
+    "vsix": "pnpm build && node scripts/package.cjs"
+  },
+  "dependencies": {
+    "ignore": "7.0.5"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "@types/node": "22",
+    "@types/vscode": "1.96.0",
+    "prettier": "3",
+    "@vscode/vsce": "3"
+  }
+}
