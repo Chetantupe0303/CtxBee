@@ -9,6 +9,23 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bee-")),
 process.env.CTXBEE_HOME = path.join(tmp, "data");
 fs.mkdirSync(r);
 const mod = (n) => require("../dist/packages/" + n);
+test("Ctrl+C clears the line, resets on typing, and exits on a rapid pair", () => {
+  const cli = path.resolve("dist/apps/cli.js");
+  const driver = [
+    "Object.assign(process.stdin,{isTTY:true,setRawMode(){}})",
+    "Object.assign(process.stdout,{isTTY:true,columns:80,rows:24})",
+    "process.argv.push('--plain')",
+    "require(process.argv[1])",
+    "setImmediate(()=>process.stdin.emit('data',Buffer.from('partial\\x03a\\x03\\x03')))",
+  ].join(";");
+  const out = cp.execFileSync(process.execPath, ["-e", driver, cli], {
+    cwd: r,
+    encoding: "utf8",
+    timeout: 8000,
+  });
+  assert.equal(out.match(/Press Ctrl\+C again to exit/g)?.length, 2);
+  assert.ok(out.endsWith("\x1b[?25h"));
+});
 test("Enter reopens a project with the preferred tool and asks before launch", async () => {
   const { run } = mod("run"),
     { nextAction } = mod("ui");

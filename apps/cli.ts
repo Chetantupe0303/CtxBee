@@ -27,13 +27,18 @@ const lines = tty
   ? null
   : readline.createInterface({ input })[Symbol.asyncIterator]();
 if (tty) readline.emitKeypressEvents(input);
+// The terminal handles copy when a selection exists. Only unconsumed
+// interrupts reach this listener, including two keys in one input chunk.
+let exitUntil = 0;
 function interact(
   draw: () => string,
   handle: (key: readline.Key, s: string) => string | undefined,
   delay = 0,
+  clearLine?: () => void,
 ) {
   return new Promise<string>((resolve, reject) => {
     let timer: NodeJS.Timeout, refresh: NodeJS.Timeout;
+    let reminder: NodeJS.Timeout;
     const render = () => {
       if (out.writableNeedDrain) return;
       const body = draw();
@@ -44,6 +49,7 @@ function interact(
     };
     const finish = (v: string, error = false) => {
       clearTimeout(timer);
+      clearTimeout(reminder);
       clearInterval(refresh);
       input.off("keypress", press);
       out.off("resize", render);
@@ -55,12 +61,30 @@ function interact(
     };
     function press(s: string, k: readline.Key) {
       if (k.ctrl && k.name === "d") return finish("exit", true);
+      if (k.ctrl && k.name === "c") {
+        if (performance.now() < exitUntil) return finish("exit", true);
+        exitUntil = performance.now() + 2000;
+        if (clearLine) {
+          clearLine();
+          render();
+          scheduleReminder();
+          return;
+        }
+        return delay ? finish("") : finish("Cancelled", true);
+      }
+      exitUntil = 0;
+      clearTimeout(reminder);
       if (delay) return finish("");
-      if (k.name === "escape" || (k.ctrl && k.name === "c"))
-        return finish("Cancelled", true);
+      if (k.name === "escape") return finish("Cancelled", true);
       const v = handle(k, s);
       if (v !== undefined) finish(v);
       else render();
+    }
+    function scheduleReminder() {
+      clearTimeout(reminder);
+      const remaining = exitUntil - performance.now();
+      if (clearLine && remaining > 0)
+        reminder = setTimeout(render, Math.ceil(remaining));
     }
     input.setRawMode(true);
     input.resume();
@@ -68,6 +92,7 @@ function interact(
     out.on("resize", render);
     out.write("\x1b[?25l");
     render();
+    scheduleReminder();
     if (delay) {
       refresh = setInterval(render, 50);
       timer = setTimeout(() => finish(""), delay);
@@ -89,13 +114,16 @@ async function prompt(label: string, shell = false, suggestion = "") {
       const hint = shell
         ? buf
           ? complete(buf).slice(buf.length)
-          : suggestion
+          : performance.now() < exitUntil
+            ? "Press Ctrl+C again to exit"
+            : suggestion
         : "";
       const room = Math.max(1, Math.floor(out.columns * 0.65));
       const left = buf.slice(0, pos).slice(-room);
-      const prefix = label.slice(
-        Math.max(0, label.length + left.length - room),
-      );
+      const prefix =
+        shell && performance.now() < exitUntil
+          ? ""
+          : label.slice(Math.max(0, label.length + left.length - room));
       const right = buf.slice(pos, pos + Math.floor(out.columns * 0.3));
       return (
         tone(prefix, loadTheme) +
@@ -108,7 +136,7 @@ async function prompt(label: string, shell = false, suggestion = "") {
               out.columns - prefix.length - left.length - right.length - 2,
             ),
           ),
-          "Muted",
+          shell && performance.now() < exitUntil ? "Action" : "Muted",
         ) +
         "\r"
       );
@@ -139,6 +167,14 @@ async function prompt(label: string, shell = false, suggestion = "") {
         pos += s.length;
       }
     },
+    0,
+    shell
+      ? () => {
+          buf = "";
+          pos = 0;
+          h = -1;
+        }
+      : undefined,
   );
 }
 let loadTheme = "Hive";

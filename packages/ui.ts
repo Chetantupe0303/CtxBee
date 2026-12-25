@@ -215,7 +215,7 @@ export function dashboard(
       : []),
     "",
     "Next        Press Enter to " + nextAction(data).label,
-    "menu  More options    /  All commands    Ctrl+D  Exit",
+    "menu  Options    /  Commands    Ctrl+C twice  Exit",
   ];
   return list.map((s) => clean(s).slice(0, width - 1)).join("\n");
 }

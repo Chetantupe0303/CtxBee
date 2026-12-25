@@ -26,6 +26,8 @@ Your last AI tool carries over to projects without a saved choice. **launch** as
 
 Typed commands appear in cyan, hints in gray, and responses in your terminal's default color. Use Ctrl+K for the complete command list.
 
+Press **Ctrl+C** once to clear your input or cancel a menu. Press it again within two seconds to exit. **Ctrl+D** exits immediately. When text is selected, Windows Terminal handles Ctrl+C as Copy. Enable **Settings → Interaction → Automatically copy selection to clipboard** in Windows Terminal to copy by dragging. This affects all tabs. For VS Code terminals, use the terminal.integrated.copyOnSelection setting.
+
 ```text
 start
 memory
