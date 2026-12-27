@@ -4,3 +4,4 @@ minimumReleaseAge: 1440
 allowBuilds:
   keytar: false
   "@vscode/vsce-sign": false
+  esbuild: false

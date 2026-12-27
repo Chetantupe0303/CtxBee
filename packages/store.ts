@@ -9,6 +9,7 @@ export type Project = {
   root: string;
   title: string;
   provider?: string;
+  model?: string;
   events: string[];
   mode?: string;
   tasks: string[];
@@ -21,6 +22,7 @@ export function load(root: string) {
   const state: {
     projects: Project[];
     connected: string[];
+    priority?: string[];
     preferred?: string;
     history: string[];
     theme: string;
@@ -40,7 +42,9 @@ export function load(root: string) {
   // Existing project choices win. Older installations may have only one tool.
   const preferred =
     state.preferred ??
-    (state.connected.length === 1 ? state.connected[0] : undefined);
+    (!state.priority?.length && state.connected.length === 1
+      ? state.connected[0]
+      : undefined);
   if (!p.provider && preferred && state.connected.includes(preferred))
     p.provider = preferred;
   function save(command?: string) {

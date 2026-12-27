@@ -11,6 +11,12 @@ fs.mkdirSync(r);
 const mod = (n) => require("../dist/packages/" + n);
 test("installer accepts only supported packages and platforms", () => {
   const { installPlan } = mod("install");
+  assert.deepEqual(
+    installPlan("agy", "win32"),
+    installPlan("antigravity", "win32"),
+  );
+  assert.match(installPlan("agy", "win32").manager, /Antigravity/);
+  assert.equal(installPlan("agy; echo bad", "win32"), undefined);
   assert.equal(installPlan("copilot; echo unsafe"), undefined);
   assert.deepEqual(installPlan("copilot").args, [
     "install",
@@ -18,9 +24,40 @@ test("installer accepts only supported packages and platforms", () => {
     "@github/copilot",
   ]);
   assert.equal(installPlan("opencode").args.at(-1), "@opencode/cli");
+  assert.equal(installPlan("gemini").args.at(-1), "@google/gemini-cli");
   assert.equal(installPlan("ollama", "win32").manager, "winget");
   assert.equal(installPlan("ollama", "linux"), undefined);
 });
+test(
+  "agy uses Google's CLI location before PATH refresh",
+  { skip: process.platform !== "win32" },
+  async (t) => {
+    const before = process.env.PATH,
+      local = process.env.LOCALAPPDATA;
+    const bin = path.join(tmp, "agy", "bin");
+    fs.mkdirSync(bin, { recursive: true });
+    process.env.PATH = tmp;
+    process.env.LOCALAPPDATA = tmp;
+    t.after(() => {
+      process.env.PATH = before;
+      process.env.LOCALAPPDATA = local;
+    });
+    const { run } = mod("run");
+    const root = fs.mkdtempSync(path.join(tmp, "agy-project-"));
+    const io = {
+      root,
+      show: () => {},
+      pick: async () => "Install antigravity",
+      install(name) {
+        assert.equal(name, "antigravity");
+        fs.copyFileSync(process.execPath, path.join(bin, "agy.exe"));
+      },
+    };
+    await run(io, ["install", "agy"]);
+    assert.equal(mod("store").load(root).p.provider, "antigravity");
+    await run(io, ["disconnect", "agy"]);
+  },
+);
 test("installation requires approval, honors offline mode and verifies PATH", async () => {
   const { run } = mod("run");
   const bin = fs.mkdtempSync(path.join(tmp, "installer-"));
@@ -58,10 +95,29 @@ test("installation requires approval, honors offline mode and verifies PATH", as
         { mode: 0o700 },
       );
     };
-    await run(io, ["connect", "copilot"]);
+    await assert.rejects(
+      run(io, ["connect", "copilot"]),
+      /cannot be launched|--version failed/,
+    );
+    assert.equal(load(r).state.connected.includes("copilot"), false);
+    const win = process.platform === "win32";
+    const entry = path.join(
+      bin,
+      win ? "node_modules/@github/copilot/npm-loader.js" : "copilot",
+    );
+    fs.mkdirSync(path.dirname(entry), { recursive: true });
+    io.install = () => {
+      calls++;
+      fs.writeFileSync(
+        entry,
+        win ? "console.log('1.2.3')" : "#!/bin/sh\necho 1.2.3\n",
+        { mode: 0o700 },
+      );
+    };
+    await run(io, ["install", "copilot"]);
     assert.equal(load(r).p.provider, "copilot");
     await run(io, ["install", "copilot"]);
-    assert.equal(calls, 2);
+    assert.equal(calls, 3);
     await run(io, ["disconnect", "copilot"]);
   } finally {
     process.env.PATH = previous;
@@ -164,7 +220,10 @@ test("provider selection has readable states and makes no login claim", async ()
     assert.match(output.pop(), /Sign-in is unverified/);
     await run(io, ["ai"]);
     assert.match(output.pop(), /codex +Selected/);
-    await assert.rejects(run(io, ["connect", "gemini"]), /was not found/);
+    await assert.rejects(
+      run(io, ["connect", "gemini"]),
+      /was not found.*install gemini/,
+    );
     await run(io, ["disconnect", "codex"]);
   } finally {
     process.env.PATH = before;

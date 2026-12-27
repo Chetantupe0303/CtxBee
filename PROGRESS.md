@@ -10,6 +10,10 @@ Plan: shared commands and storage → interactive terminal → project continuit
 
 ## Windows verification
 
+The landing page now includes light and dark procedural bee artwork, a source-install guide, 27 searchable command examples and a scripted tool-switching demonstration. The CLI reports recent project chat on supported tool and model changes. Separate native sessions keep their own history.
+
+The current suite passed 42 tests, including command routing from the page and conversation continuity using local provider fixtures. Type checking, formatting and the production landing build passed. Playwright checks in Chromium, Firefox and WebKit covered widths from 320 to 1920 pixels, theme changes, navigation, motion controls, search and the demonstration. Clipboard and static fallback checks ran in Chromium. No live provider prompts or public deployment were involved.
+
 Provider installation update: 18 tests passed. Copilot and OpenCode package metadata and the Ollama WinGet listing were checked. Installation tests used controlled PATH entries and a substitute installer. Live third-party installation and sign-in remain untested.
 
 Guided setup update: 14 tests passed, including provider states, terminal colors and home-folder guards. Verified keyboard navigation from the blank prompt through Add an AI tool and Codex selection in an isolated terminal session. Sign-in remains provider-managed.

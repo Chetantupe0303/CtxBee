@@ -1,12 +1,20 @@
 import fs from "node:fs";
 import path from "node:path";
-import { commands, fuzzy, parse } from "./commands";
+import { help, fuzzy, parse } from "./commands";
+import {
+  nextChoice,
+  parsePriority,
+  priorityStatus,
+  selection,
+} from "./priority";
 import { load } from "./store";
 import { clean, git, scan, needsProject } from "./files";
 import { sync, notes, read, folder } from "./memory";
 import { snapshot, changes, saves } from "./checkpoints";
 import { adapter, providers, locate } from "./providers";
-import { offers, installPlan } from "./install";
+import { chatTools } from "./inference";
+import { chatStatus } from "./chat";
+import { offers, installPlan, verifyTool } from "./install";
 import { pack, budgets } from "./context";
 import { dashboard, themes } from "./ui";
 import { shortcut } from "./shortcut";
@@ -58,13 +66,69 @@ export async function run(io: IO, words: string[]) {
           : "Installed");
   const projects = s.projects.map((x) => x.title);
   const toolLabel = (n: string) =>
-    statusLabel(n) + (offers.has(n) ? "   " + offers.get(n) : "");
+    statusLabel(n) +
+    (chatTools.includes(n) ? "   Chat" : "   No built-in chat") +
+    (offers.has(n) ? "   " + offers.get(n) : "");
+  function selectionHelp(n: string, title = n + " selected.") {
+    const lines = [title];
+    if (!chatTools.includes(n)) {
+      const installed = chatTools.filter((tool) => adapter(tool).file);
+      lines.push(
+        "CtxBee detected " +
+          providers.get(n) +
+          ", but has no built-in chat for " +
+          n +
+          ".",
+      );
+      lines.push(
+        installed.length
+          ? "For chat, type /connect " + installed[0] + "."
+          : "Type /install to choose a chat tool.",
+      );
+    } else {
+      if (!needsProject(r)) {
+        const context = chatStatus(r);
+        if (context) lines.push(context);
+        if (!s.offline) lines.push("Type your task here.");
+      }
+      if (n !== "ollama") lines.push("Sign-in is unverified.");
+    }
+    if (needsProject(r))
+      lines.push("You are outside a project. Type /open to choose a folder.");
+    return lines.join("\n");
+  }
   let result = "",
     launch: (() => void) | undefined;
   const arg = args.join(" ");
+  const order = s.priority ?? [];
+  const geminiNotice =
+    "Gemini CLI no longer supports Google sign-in for personal accounts.";
+  function launchHint() {
+    return p.provider
+      ? "Launch still opens " + selection(p) + "."
+      : "No tool selected.";
+  }
+  function orderReport() {
+    const list = priorityStatus(order, selection(p));
+    return [
+      "Priority (all projects) · Selected here: " + (selection(p) ?? "none"),
+      ...list.map(
+        (item, i) =>
+          (item.selected ? "* " : "  ") +
+          (i + 1) +
+          ". " +
+          item.label +
+          "  " +
+          item.status,
+      ),
+      ...(list.length ? [] : ["No order set. Try: priority codex copilot"]),
+      ...(p.provider === "gemini" ? [geminiNotice] : []),
+      "Only next advances. Login and quota are checked in each tool.",
+    ].join("\n");
+  }
   function opened(root: string) {
     const project = load(root).p;
-    project.provider ??= p.provider;
+    if (!order.length) project.provider ??= p.provider;
     if (!s.projects.some((x) => x.title === project.title && x.root !== root))
       register(project);
     io.root = root;
@@ -82,9 +146,7 @@ export async function run(io: IO, words: string[]) {
       result = dashboard(d, io.width, io.ascii);
       break;
     case "help":
-      result = commands
-        .map((c) => c.name.padEnd(13) + c.label + "  " + c.aliases.join(" "))
-        .join("\n");
+      result = help(arg === "all");
       break;
     case "version":
       result = "0.1.0";
@@ -211,10 +273,86 @@ export async function run(io: IO, words: string[]) {
       }
       break;
     }
+    case "priority": {
+      let updated: string[];
+      if (arg === "edit") {
+        io.show(
+          orderReport() +
+            "\nTools: " +
+            all.join(", ") +
+            "\nEnter tool names in order, for example: codex copilot",
+        );
+        while (true) {
+          const line = (await io.ask("New order (Enter to keep)")).trim();
+          if (!line) return;
+          try {
+            updated = parsePriority([line]);
+            break;
+          } catch (error) {
+            io.show(
+              "Order not saved. " +
+                (error as Error).message +
+                "\n" +
+                launchHint() +
+                " Try: codex copilot",
+            );
+          }
+        }
+      } else if (!args.length) {
+        io.show(
+          orderReport() +
+            "\nType priority edit to set the order or priority clear to remove it.",
+        );
+        return;
+      } else {
+        updated = parsePriority(args);
+      }
+      if (!updated.length) {
+        delete s.priority;
+        result = "Priority cleared. " + launchHint();
+        break;
+      }
+      s.priority = updated;
+      // Preserve a legacy single-tool default when enabling priority.
+      if (
+        !order.length &&
+        p.provider &&
+        !s.preferred &&
+        s.connected.length === 1
+      )
+        register();
+      const upcoming = nextChoice(priorityStatus(updated, selection(p)));
+      result =
+        "Priority saved: " +
+        s.priority.join(" -> ") +
+        "\n" +
+        launchHint() +
+        (upcoming
+          ? " Type next to select " + upcoming.label + "."
+          : " No other tool is launchable.");
+      break;
+    }
+    case "next": {
+      if (needsProject(r)) throw Error("Open a project first.");
+      if (!order.length)
+        throw Error("Set an order first: priority codex copilot");
+      const item = nextChoice(priorityStatus(order, selection(p)));
+      if (!item)
+        throw Error(
+          "No other launchable choice. Selection unchanged.\n" + orderReport(),
+        );
+      if (!s.connected.includes(item.provider)) s.connected.push(item.provider);
+      p.provider = item.provider;
+      p.model = item.model;
+      register();
+      result = selectionHelp(item.provider, "Selected " + item.label + ".");
+      break;
+    }
     case "ai":
     case "usage":
     case "doctor":
       result =
+        (order.length ? orderReport() + "\n\n" : "") +
         all
           .map(
             (n) =>
@@ -225,7 +363,7 @@ export async function run(io: IO, words: string[]) {
           )
           .join("\n") +
         "\n\nSign-in and usage are checked in each AI tool." +
-        "\nType install for new tools, connect to add one, or switch to change tools.";
+        "\nType priority to review the order, or connect to select a tool.";
       if (name === "doctor")
         result +=
           "\nNode " +
@@ -245,8 +383,9 @@ export async function run(io: IO, words: string[]) {
       if (!a.launchable)
         throw Error("Open " + n + " manually in your project terminal.");
       io.show(
-        "Open " +
-          n +
+        (n === "gemini" ? geminiNotice + "\n" : "") +
+          "Open " +
+          selection(p) +
           " in " +
           r +
           "?\nIt can read this folder. No handoff is sent.\n" +
@@ -257,7 +396,8 @@ export async function run(io: IO, words: string[]) {
         "Open " + n,
       ]);
       if (choice === "Go back") return;
-      const model = n === "ollama" ? await io.ask("Installed model") : "";
+      const model =
+        p.model ?? (n === "ollama" ? await io.ask("Installed model") : "");
       launch = () => io.launch(n, r, model);
       break;
     }
@@ -283,7 +423,9 @@ export async function run(io: IO, words: string[]) {
         name === "local"
           ? "ollama"
           : arg
-            ? arg.toLowerCase()
+            ? arg.toLowerCase() === "agy"
+              ? "antigravity"
+              : arg.toLowerCase()
             : choices[
                 labels.indexOf(
                   await io.pick(
@@ -304,19 +446,36 @@ export async function run(io: IO, words: string[]) {
         );
       if (name === "disconnect") {
         s.connected = s.connected.filter((x) => x !== n);
+        s.priority = order.filter((entry) => entry.split(":")[0] !== n);
+        if (!s.priority.length) delete s.priority;
         if (s.preferred === n) delete s.preferred;
-        for (const x of s.projects) if (x.provider === n) delete x.provider;
+        for (const x of s.projects)
+          if (x.provider === n) {
+            delete x.provider;
+            delete x.model;
+          }
         result =
           "Removed " + n + " from CtxBee. Your provider login is unchanged.";
         break;
       }
       const binary = providers.get(n)!;
-      if (name === "install" && adapter(n).file) {
-        result =
-          n + " is already on PATH. Type connect " + n + " to select it.";
-        break;
+      let needsInstall = !adapter(n).file;
+      if (name === "install" && !needsInstall) {
+        if (s.offline)
+          throw Error(
+            "Offline mode is on. Cannot run a provider version check.",
+          );
+        try {
+          verifyTool(n);
+          result =
+            n + " passed --version. Type connect " + n + " to select it.";
+          break;
+        } catch (error) {
+          io.show(String(error));
+          needsInstall = true;
+        }
       }
-      if (!adapter(n).file) {
+      if (needsInstall) {
         const plan = installPlan(n);
         if (!plan)
           throw Error(
@@ -328,7 +487,12 @@ export async function run(io: IO, words: string[]) {
             "Offline mode is on. Installation requires internet access.",
           );
         if (!io.install)
-          throw Error("Open the CtxBee terminal and type install " + n + ".");
+          throw Error(
+            n +
+              " was not found. Open the CtxBee terminal and type install " +
+              n +
+              ".",
+          );
         io.show(
           "Install " +
             n +
@@ -355,19 +519,13 @@ export async function run(io: IO, words: string[]) {
               ".",
           );
       }
+      if (needsInstall) verifyTool(n);
       if (!s.connected.includes(n)) s.connected.push(n);
       s.preferred = n;
       p.provider = n;
+      delete p.model;
       register();
-      result =
-        n +
-        " selected. " +
-        (n === "ollama"
-          ? "Use ollama list to check local models."
-          : "Sign-in is unverified. " +
-            (adapter(n).launchable
-              ? "Sign in inside " + n + " if asked."
-              : "Run " + binary + " in another terminal to sign in."));
+      result = selectionHelp(n);
       break;
     }
     case "offline":
@@ -422,7 +580,9 @@ export async function run(io: IO, words: string[]) {
           ["Skip", "Launch"],
         )) === "Launch"
       ) {
-        const model = n === "ollama" ? await io.ask("Installed model") : "";
+        if (p.provider !== n) delete p.model;
+        const model =
+          p.model ?? (n === "ollama" ? await io.ask("Installed model") : "");
         launch = () => io.launch(n, r, model);
         p.provider = n;
       }
@@ -442,15 +602,21 @@ export async function run(io: IO, words: string[]) {
     }
     case "privacy": {
       result =
-        "Local data: " + folder(r) + " · snapshots include raw eligible files";
+        "Local data: " +
+        folder(r) +
+        " · local chat is plain text · snapshots include raw eligible files";
       if (
         (await pick("Project data", ["Inspect", "Delete"], arg)) === "Delete"
       ) {
         await confirm(
-          "Delete local notes, snapshots and exports for " + r + "?",
+          "Delete local chat, notes, snapshots and exports for " + r + "?",
         );
         for (const f of fs.readdirSync(folder(r)))
-          if (/^(memory\.md|handoff-\d+\.md|.*\.snapshot)$/.test(f))
+          if (
+            /^(conversation\.json|memory\.md|handoff-\d+\.md|.*\.snapshot)$/.test(
+              f,
+            )
+          )
             fs.unlinkSync(path.join(folder(r), f));
         s.projects = s.projects.filter((x) => x.root !== r);
         result = "Project records deleted";

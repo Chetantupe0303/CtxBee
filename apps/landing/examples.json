@@ -1,0 +1,49 @@
+{
+  "Start here": [
+    ["/ai", "See which coding tools are installed and which support chat."],
+    [
+      "/connect codex",
+      "Select Codex for this project. Sign in with the tool if needed."
+    ],
+    [
+      "/priority codex copilot opencode ollama",
+      "Set the order for /next without switching tools."
+    ],
+    ["/next", "Select the next available tool in your order."],
+    ["/chat", "Review the recent conversation for this project."],
+    ["/help all", "List every CtxBee command and its aliases."]
+  ],
+  "AI tools": [
+    ["/install", "Choose a supported tool and review its installer."],
+    ["/connect copilot", "Select GitHub Copilot for this project."],
+    ["/connect opencode", "Select OpenCode for this project."],
+    ["/connect ollama", "Select Ollama. Choose a local model when prompted."],
+    ["/switch", "Choose a tool you’ve already added."],
+    ["/priority", "Review your saved order and current selection."],
+    ["/launch", "Open a separate tool session outside CtxBee chat."],
+    ["/doctor", "Check detected executables, Node and Git."]
+  ],
+  "Project": [
+    ["/open", "Choose a project folder."],
+    ["/start", "Create editable project notes from your working folder."],
+    ["/memory", "Read project notes and find the Markdown file."],
+    ["/sync", "Refresh repository observations in the notes."],
+    ["/context", "Preview a compact selection of project files."],
+    [
+      "/optimize Eco",
+      "Use a smaller context budget and see the estimated savings."
+    ],
+    ["/handoff", "Review and export a prompt for manual transfer."]
+  ],
+  "History": [
+    [
+      "/save before-refactor",
+      "Save a named checkpoint of eligible text files."
+    ],
+    ["/saves", "List local checkpoints."],
+    ["/undo", "Preview a changed file before restoring it."],
+    ["/restore", "Choose a file to restore after confirmation."],
+    ["/diff", "Inspect your working changes."],
+    ["/new", "Clear this project’s saved CtxBee chat after confirmation."]
+  ]
+}
