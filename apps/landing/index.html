@@ -92,19 +92,26 @@
       <main id="main">
         <section class="hero bordered" aria-labelledby="title">
           <div class="stage">
-            <button id="bee" aria-label="Pulse the animated bee">
+            <button id="bee" aria-label="Magnify the ASCII bee">
               <canvas></canvas>
+              <span class="lens" hidden aria-hidden="true"><canvas></canvas></span>
+              <span class="inspect" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6M10 7v6"/></svg>
+                <span>Inspect</span> 4&times;
+              </span>
+            </button>
+            <button
+              id="motion"
+              aria-label="Pause animation"
+              title="Pause animation"
+            >
+              <svg viewBox="0 0 24 24"><path d="M9 6v12m6-12v12" /></svg>
             </button>
           </div>
           <div class="intro">
-            <div class="eyebrow">
-              <span class="bars"></span>Open-source CLI
-              <span class="version">v0.1.0</span>
-            </div>
-            <h1 id="title">One context.<br /><em>Every AI.</em></h1>
+            <h1 id="title">One context. <em>Every AI.</em></h1>
             <p>
-              Switch between AI coding tools without losing your conversation.
-              One project, one terminal.
+              Keep your project context when switching between AI coding tools.
             </p>
             <div class="actions">
               <button class="primary" id="start">
@@ -118,14 +125,6 @@
               </div>
             </div>
           </div>
-          <button
-            id="motion"
-            aria-label="Pause animation"
-            title="Pause animation"
-          >
-            <svg viewBox="0 0 24 24"><path d="M9 6v12m6-12v12" /></svg>
-          </button>
-          <i class="corners" aria-hidden="true"></i>
         </section>
         <section class="tools bordered" aria-label="Tools with built-in chat">
           <div class="eyebrow">Works with</div>
@@ -240,7 +239,7 @@
       <button id="close" aria-label="Close setup">
         <svg><use href="#closeIcon" /></svg>
       </button>
-      <div class="eyebrow"><span class="bars"></span>Quickstart</div>
+      <div class="eyebrow"><span class="bars"></span>Quickstart <span class="version"></span></div>
       <h2 id="setupTitle">Get started</h2>
       <p>
         Build the prerelease from

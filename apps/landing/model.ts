@@ -63,104 +63,30 @@ export function artwork(light: boolean, density: number) {
     g.translate(-x, -y);
     g.lineCap = g.lineJoin = "round";
     paint(g);
+
+    // Sample the illustration once per layer so animation only composites sprites.
+    const pixels = g.getImageData(0, 0, c.width, c.height).data;
+    g.setTransform(density, 0, 0, density, 0, 0);
+    g.clearRect(0, 0, w, h);
+    g.globalCompositeOperation = "source-over";
+    g.font = "bold 6px monospace";
+    const jitter = random(43);
+    for (let row = 3; row < h; row += 5) {
+      for (let col = 2; col < w; col += 4) {
+        const i = 4 * (Math.floor(row * density) * c.width + Math.floor(col * density));
+        const alpha = pixels[i + 3] / 255;
+        if (alpha < 0.04) continue;
+        const value = pixels[i] / 255;
+        const ramp = value > 0.65 ? "0#%8@*+" : ".:+/10";
+        g.globalAlpha = Math.min(1, Math.sqrt(alpha) * (0.35 + value) * (0.7 + jitter() * 0.6));
+        const neutral = light ? "#584229" : "#dedbd2";
+        const paleWing = x === 0 && jitter() < 0.32;
+        g.fillStyle = value < 0.45 || paleWing ? neutral : jitter() < 0.25 ? hot : gold;
+        g.fillText(ramp[Math.floor(jitter() * ramp.length)], col - 2, row + 2);
+      }
+    }
     return (target: Brush) => target.drawImage(c, x, y, w, h);
   }
-  const sky = layer(-400, -330, 800, 660, (g) => {
-    // A navigation dial with major and minor divisions, set behind the wings.
-    for (const [radius, dash, opacity] of [
-      [209, 3, 0.35],
-      [244, 0, 0.27],
-      [276, 1, 0.34],
-      [282, 0, 0.14],
-    ]) {
-      g.setLineDash(dash ? [dash, 5] : []);
-      g.globalAlpha = opacity;
-      g.beginPath();
-      g.arc(0, 0, radius, 0, tau);
-      g.strokeStyle = gold;
-      g.lineWidth = 0.8;
-      g.stroke();
-    }
-    g.setLineDash([]);
-    for (let i = 0; i < 180; i++) {
-      const a = (i * PI) / 90,
-        major = i % 15 === 0;
-      const r = major ? 256 : i % 5 === 0 ? 251 : 247;
-      g.globalAlpha = major ? 0.78 : 0.36;
-      stroke(
-        g,
-        "M" +
-          245 * cos(a) +
-          " " +
-          245 * sin(a) +
-          "L" +
-          r * cos(a) +
-          " " +
-          r * sin(a),
-        wire,
-        major ? 1.6 : 0.9,
-      );
-    }
-    for (const [x, y] of [
-      [0, 282],
-      [0, -282],
-      [-282, 0],
-      [282, 0],
-      [-316, 204],
-      [316, -204],
-      [285, 233],
-      [-285, -233],
-    ]) {
-      g.globalAlpha = 0.7;
-      stroke(
-        g,
-        "M" + (x - 5) + " " + y + "h10M" + x + " " + (y - 5) + "v10",
-        wire,
-        0.9,
-      );
-    }
-    for (let i = 0; i < 1750; i++) {
-      const a = rand() * tau,
-        r = 150 + rand() * 245,
-        x = r * cos(a),
-        y = r * sin(a) * 0.85;
-      g.globalAlpha = rand() * 0.8 * max(0, 1 - (r - 240) / 143);
-      dot(g, x, y, 0.32 + pow(rand(), 5) * 1.3, rand() < 0.6 ? gold : hot);
-    }
-    for (const [angle, w, h] of [
-      [-0.53, 375, 119],
-      [0.34, 337, 167],
-    ]) {
-      g.save();
-      g.rotate(angle);
-      g.globalAlpha = 0.33;
-      g.strokeStyle = gold;
-      g.lineWidth = 0.85;
-      g.beginPath();
-      g.ellipse(0, 0, w, h, 0, 0, tau);
-      g.stroke();
-      for (let i = 0; i < 800; i++) {
-        const a = rand() * tau,
-          delta = (rand() - 0.5) * pow(rand(), 3) * 60;
-        const x = cos(a) * (w + delta),
-          y = sin(a) * (h + delta);
-        g.globalAlpha = rand() * 0.7;
-        dot(g, x, y, 0.28 + rand() * 0.78, rand() < 0.62 ? gold : hot);
-      }
-      g.restore();
-    }
-    g.globalAlpha = 1;
-    for (const [x, y] of [
-      [172, 172],
-      [-172, -172],
-      [120, -213],
-      [-216, 114],
-    ]) {
-      dot(g, x, y, 6, light ? "#fffaf2" : "#160f06");
-      dot(g, x, y, 3, gold);
-      glow(g, x, y, 18, "#ffad3655");
-    }
-  });
   function wing(rear: boolean) {
     return layer(0, -255, 375, 436, (g) => {
       // The two pairs share a shoulder, with shorter, swept back hindwings.
@@ -482,5 +408,5 @@ export function artwork(light: boolean, density: number) {
     glow(g, 0, -19, 36, "#ffb0004a");
     stroke(g, "M-18 -30l12 11-12 11M1 -8h15", "#ffd352", 5);
   });
-  return { sky, body, legs, fore: wing(false), hind: wing(true) };
+  return { body, legs, fore: wing(false), hind: wing(true) };
 }

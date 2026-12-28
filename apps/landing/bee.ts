@@ -1,9 +1,13 @@
-import { artwork, dot, star, glow, random } from "./model";
+import { artwork, dot, glow, random } from "./model";
 const { sin, cos, PI, min, max } = Math;
 export function mount(button: HTMLButtonElement) {
   const canvas = button.querySelector("canvas")!,
     ctx = canvas.getContext("2d");
   if (!ctx) return;
+  const lens = button.querySelector<HTMLElement>(".lens")!;
+  const zoom = lens.querySelector("canvas")!.getContext("2d")!;
+  let focusX = 0.5, focusY = 0.5;
+  let pinned = false;
   const g = ctx;
   const pause = document.querySelector<HTMLButtonElement>("#motion")!;
   const media = matchMedia("(prefers-reduced-motion: reduce)");
@@ -38,8 +42,8 @@ export function mount(button: HTMLButtonElement) {
     if (density && canvas.width === w && canvas.height === h) return;
     canvas.width = w;
     canvas.height = h;
-    scale = min(canvas.width / 835, canvas.height / 660);
-    const d = scale > 1.2 ? 2 : 1.5;
+    scale = min(canvas.width / 835, canvas.height / 575);
+    const d = scale > 0.8 ? 3 : 2.5;
     if (density !== d) {
       density = d;
       sprites = artwork(light, density);
@@ -54,16 +58,29 @@ export function mount(button: HTMLButtonElement) {
     if (!resized && !paused && now - then < 32) return;
     if (!paused) t += min(0.05, (now - then) * 0.001);
     then = now;
-    x += (panX - x) * 0.15;
-    y += (panY - y) * 0.15;
-    const progress = min(1, (t - burst) / 1.4);
-    const pulse = sin(progress * PI);
-    const gold = light ? "#b46a0c" : "#ffc443",
-      hot = light ? "#905116" : "#fff5bf";
+    if (!paused) x += (panX - x) * 0.15;
+    if (!paused) y += (panY - y) * 0.15;
     g.resetTransform();
     g.clearRect(0, 0, canvas.width, canvas.height);
     g.setTransform(scale, 0, 0, scale, canvas.width / 2, canvas.height / 2);
-    sprites.sky(g);
+    paint(g);
+    if (lens.hidden) return;
+
+    // Recompose the same sprites around the pointer at native lens resolution.
+    const size = Math.round(lens.clientWidth * min(devicePixelRatio, 2));
+    if (zoom.canvas.width !== size) zoom.canvas.width = zoom.canvas.height = size;
+    zoom.resetTransform();
+    zoom.clearRect(0, 0, size, size);
+    zoom.translate(size / 2, size / 2);
+    zoom.scale(4, 4);
+    zoom.translate((0.5 - focusX) * canvas.width, (0.5 - focusY) * canvas.height);
+    zoom.scale(scale, scale);
+    paint(zoom);
+  }
+  function paint(g: CanvasRenderingContext2D) {
+    const progress = min(1, (t - burst) / 1.4);
+    const pulse = sin(progress * PI);
+    const gold = light ? "#b46a0c" : "#ffc443";
     for (const p of sparks) {
       const d = 90 + p.r * 262 + (1 - progress) * 105;
       const a = p.a + t * (0.04 + p.size * 0.009);
@@ -73,30 +90,9 @@ export function mount(button: HTMLButtonElement) {
       dot(g, d * cos(a), 0.88 * d * sin(a), p.size, gold);
     }
     g.globalAlpha = 1;
-    for (const [i, angle, w, h] of [
-      [0, -0.53, 375, 119],
-      [1, 0.34, 337, 167],
-      [2, -0.53, 375, 119],
-    ]) {
-      const a = [0.62, 2.51, 3.36][i] + t * 0.055;
-      g.save();
-      g.rotate(angle);
-      for (let j = 1; j <= 35; j++) {
-        const s = a - j * 0.014;
-        g.globalAlpha = 1 - j / 35;
-        dot(g, w * cos(s), h * sin(s), 1.3 - j * 0.02, gold);
-      }
-      g.globalAlpha = 1;
-      g.translate(w * cos(a), h * sin(a));
-      g.rotate(-angle);
-      glow(g, 0, 0, 27, "#ffab2280");
-      star(g, 0, 0, 12 + 3 * cos(t * 2 + i), hot);
-      dot(g, 0, 0, 2, hot);
-      g.restore();
-    }
     g.save();
     g.translate(3 + x * 9, 12 + y * 8 + sin(t * 1.85) * 6);
-    g.rotate(-0.255 + 0.028 * sin(t * 1.22) + x * 0.05);
+    g.rotate(0.028 * sin(t * 1.22) + x * 0.05);
     g.scale(1 + pulse * 0.025, 1 + pulse * 0.025);
     glow(g, 0, -14, 204, light ? "#ffbf392b" : "#ff9a0024");
     sprites.legs(g);
@@ -134,7 +130,7 @@ export function mount(button: HTMLButtonElement) {
     pause
       .querySelector("path")!
       .setAttribute("d", paused ? "M8 5l10 7-10 7Z" : "M9 6v12m6-12v12");
-    button.disabled = paused;
+
     request();
   }
   function pulse() {
@@ -147,15 +143,46 @@ export function mount(button: HTMLButtonElement) {
     paused = !paused;
     sync();
   };
-  button.onclick = pulse;
-  button.onpointermove = (e) => {
-    if (paused) return;
-    const b = button.getBoundingClientRect();
-    panX = (2 * (e.clientX - b.left)) / b.width - 1;
-    panY = (2 * (e.clientY - b.top)) / b.height - 1;
-  };
-  button.onpointerleave = () => {
+  function inspect(u: number, v: number) {
+    focusX = u;
+    focusY = v;
+    lens.hidden = false;
+    lens.style.left = u * 100 + "%";
+    lens.style.top = v * 100 + "%";
+    if (paused) request();
+  }
+  function dismiss() {
+    pinned = false;
+    lens.hidden = true;
     panX = panY = 0;
+  }
+  button.onclick = (e) => {
+    if (pinned) return dismiss();
+    pinned = true;
+    const b = button.getBoundingClientRect();
+    if (!e.detail || e.clientY > b.bottom - 55 && e.clientX < b.left + 155)
+      inspect(0.5, 0.5);
+    else inspect((e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height);
+    pulse();
+  };
+  button.onpointermove = (e) => {
+    if (e.pointerType === "touch") return;
+    pinned = false;
+    const b = button.getBoundingClientRect();
+    const u = (e.clientX - b.left) / b.width;
+    const v = (e.clientY - b.top) / b.height;
+    if (Math.abs(u - 0.5) * b.width > b.height * 0.68 || v < 0.04 || v > 0.96)
+      return dismiss();
+    panX = 2 * u - 1;
+    panY = 2 * v - 1;
+    inspect(u, v);
+  };
+  button.onpointerleave = (e) => {
+    if (e.pointerType !== "touch") dismiss();
+  };
+  button.onblur = dismiss;
+  button.onkeydown = (e) => {
+    if (e.key === "Escape") dismiss();
   };
   media.addEventListener("change", () => {
     paused = media.matches;
