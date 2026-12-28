@@ -21,6 +21,14 @@ The quickstart uses the local package version from the root package.json. The fi
 
 Press / to search the reference. The switching example is a scripted conversation kept in the current page. It never connects to an AI tool. In CtxBee, switching changes the selected tool and the next approved request includes recent project chat. Separate native sessions do not share that transcript.
 
-The hero uses cached Canvas 2D layers and theme-specific palettes. Press the bee to pulse its wings or pause with the motion control. Reduced motion starts paused. The two still images are transparent snapshots of the dark and light canvases for browsers without Canvas 2D.
+The ASCII bee uses cached Canvas 2D layers. Hover, tap or focus the bee and press Enter to open the 4× magnifier. The glass measures 2.5 CSS cm across. Drag on the bee after tapping or use the arrow keys to explore. Escape dismisses the lens. Press M with the bee focused to toggle motion. Both animations respect the system reduced-motion setting and stop when out of view. The two still images are transparent snapshots of the dark and light canvases for browsers without Canvas 2D.
+
+The theme button reveals the new palette in a honeycomb wave using the View Transition API. The bee keeps its cached glyphs and changes color with a CSS filter. Reduced motion skips the wave. Scrolling, clicking or pressing a key ends it immediately.
+
+The setup dialog assembles the brand SVG from particles over seven seconds. The controls work immediately, and closing the dialog stops the animation.
+
+As you scroll, the opening stays pinned and fades behind the demo and commands. Both sections ease into focus on their first appearance. Reduced motion skips the scroll effects and displays the finished setup logo immediately.
+
+The particle field uses the simplex dithering shader from [Paper Shaders](https://shaders.paper.design) with a static CSS fallback for browsers without WebGL 2. The package license and notice ship in public/paper-shaders.
 
 The four tool icons come from [Lobe Icons](https://github.com/lobehub/lobe-icons) 1.107.0, distributed under the MIT license in public/tools/LICENSE.txt.

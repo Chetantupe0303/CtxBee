@@ -90,140 +90,148 @@
         </div>
       </header>
       <main id="main">
-        <section class="hero bordered" aria-labelledby="title">
-          <div class="stage">
-            <button id="bee" aria-label="Magnify the ASCII bee">
-              <canvas></canvas>
-              <span class="lens" hidden aria-hidden="true"><canvas></canvas></span>
-              <span class="inspect" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6M10 7v6"/></svg>
-                <span>Inspect</span> 4&times;
-              </span>
-            </button>
-            <button
-              id="motion"
-              aria-label="Pause animation"
-              title="Pause animation"
-            >
-              <svg viewBox="0 0 24 24"><path d="M9 6v12m6-12v12" /></svg>
-            </button>
-          </div>
-          <div class="intro">
-            <h1 id="title">One context. <em>Every AI.</em></h1>
-            <p>
-              Keep your project context when switching between AI coding tools.
-            </p>
-            <div class="actions">
-              <button class="primary" id="start">
-                Get started <svg><use href="#arrow" /></svg>
-              </button>
-              <div class="snippet">
-                <span aria-hidden="true">$</span><code>ctxbee</code
-                ><button data-copy aria-label="Copy ctxbee launch command">
-                  <svg><use href="#sheets" /></svg>
-                </button>
-              </div>
+        <div class="opening">
+          <section class="hero" aria-labelledby="title">
+            <div class="field" aria-hidden="true">
+              <div class="particles"></div>
             </div>
-          </div>
-        </section>
-        <section class="tools bordered" aria-label="Tools with built-in chat">
-          <div class="eyebrow">Works with</div>
-          <div class="tool"><img src="/tools/codex.svg" alt="" />Codex</div>
-          <div class="tool">
-            <img src="/tools/githubcopilot.svg" alt="" />Copilot
-          </div>
-          <div class="tool">
-            <img src="/tools/opencode.svg" alt="" />OpenCode
-          </div>
-          <div class="tool"><img src="/tools/ollama.svg" alt="" />Ollama</div>
-        </section>
-        <section
-          class="play bordered"
-          id="playground"
-          aria-labelledby="playtitle"
-        >
-          <div>
-            <div class="eyebrow"><span class="bars"></span>How it works</div>
-            <h2 id="playtitle">Switch tools.<br />Keep the thread.</h2>
-            <p>
-              Choose a tool in the example. The next request carries the recent
-              chat from this project, so you can pick up where you left off.
-            </p>
-            <div
-              class="choose"
-              role="group"
-              aria-label="Switch the tool in this example"
-            ></div>
-          </div>
-          <div class="example">
-            <div class="window">
-              <div class="bar">
-                <svg><use href="#terminalIcon" /></svg>ctxbee
-                <span>/</span> storefront <small>Example</small>
-              </div>
-              <div
-                id="log"
-                role="log"
-                aria-label="Example project chat"
-                tabindex="0"
-              ></div>
-              <button id="next">
-                <svg><use href="#arrow" /></svg><span>Next tool</span>
-                <kbd>/next</kbd>
-              </button>
+            <div class="stage">
               <button
-                id="reset"
-                aria-label="Reset example"
-                title="Reset example"
+                id="bee"
+                aria-label="Magnify the ASCII bee"
+                aria-keyshortcuts="M"
+                aria-description="Press Enter to magnify. Use the arrow keys to explore, Escape to close, or M to toggle motion."
               >
-                <svg viewBox="0 0 24 24">
-                  <path d="M4 10a8 8 0 1 1 1 6m-1-12v6h6" />
-                </svg>
+                <canvas></canvas>
+                <span class="lens" hidden aria-hidden="true"
+                  ><canvas></canvas
+                ></span>
               </button>
             </div>
-            <small>Illustrative chat. No requests leave this page.</small>
-          </div>
-        </section>
-        <section id="commands" class="bordered">
-          <div class="eyebrow"><span class="bars"></span>Command reference</div>
-          <div class="sectionHead">
-            <h2>At your prompt.</h2>
-            <label class="search"
-              ><svg viewBox="0 0 24 24">
-                <circle cx="10.5" cy="10.5" r="7" />
-                <path d="m16 16 5 5" /></svg
-              ><input
-                type="search"
-                placeholder="Find a command"
-                aria-label="Find a command"
-                autocomplete="off"
-                spellcheck="false"
-              /><kbd>/</kbd></label
-            >
-          </div>
-          <p>
-            Run <code>ctxbee</code> in a project folder, then use these commands
-            inside CtxBee.
-          </p>
-          <div id="groups" role="group" aria-label="Command categories"></div>
-          <div id="commandList"></div>
-          <details>
-            <summary>What carries over when I switch?</summary>
+            <div class="intro">
+              <h1 id="title">One context. <em>Every AI.</em></h1>
+              <p>
+                Switch AI coding tools in your terminal. Keep the conversation
+                going.
+              </p>
+              <div class="actions">
+                <button class="primary" id="start">
+                  Get started <svg><use href="#arrow" /></svg>
+                </button>
+                <a class="demo" href="#playground">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M6 4v16l13-8Z" />
+                  </svg>
+                  Try the demo
+                </a>
+              </div>
+            </div>
+          </section>
+          <section class="tools bordered" aria-label="Tools with built-in chat">
+            <div class="eyebrow">Works with</div>
+            <div class="tool"><img src="/tools/codex.svg" alt="" />Codex</div>
+            <div class="tool">
+              <img src="/tools/githubcopilot.svg" alt="" />Copilot
+            </div>
+            <div class="tool">
+              <img src="/tools/opencode.svg" alt="" />OpenCode
+            </div>
+            <div class="tool"><img src="/tools/ollama.svg" alt="" />Ollama</div>
+          </section>
+        </div>
+        <div class="details">
+          <section
+            class="play bordered"
+            id="playground"
+            aria-labelledby="playtitle"
+          >
+            <div>
+              <div class="eyebrow"><span class="bars"></span>How it works</div>
+              <h2 id="playtitle">Switch tools.<br />Keep the thread.</h2>
+              <p>
+                Pick a tool to continue the storefront chat. CtxBee includes
+                recent messages when you send your next request.
+              </p>
+              <div
+                class="choose"
+                role="group"
+                aria-label="Switch the tool in this example"
+              ></div>
+            </div>
+            <div class="example">
+              <div class="window">
+                <div class="bar">
+                  <svg><use href="#terminalIcon" /></svg>ctxbee
+                  <span>/</span> storefront <small id="exchanges"></small>
+                </div>
+                <div
+                  id="log"
+                  role="log"
+                  aria-label="Example project chat"
+                  tabindex="0"
+                ></div>
+                <div class="demo-controls">
+                  <button id="next">
+                    <svg><use href="#arrow" /></svg><span>Next tool</span>
+                    <kbd>/next</kbd>
+                  </button>
+                  <button
+                    id="reset"
+                    aria-label="Reset example"
+                    title="Reset example"
+                  >
+                    <svg viewBox="0 0 24 24">
+                      <path d="M4 10a8 8 0 1 1 1 6m-1-12v6h6" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              <small>Simulated chat. No requests leave this page.</small>
+            </div>
+          </section>
+          <section id="commands" class="bordered">
+            <div class="eyebrow">
+              <span class="bars"></span>Command reference
+            </div>
+            <div class="sectionHead">
+              <h2>Explore commands.</h2>
+              <label class="search"
+                ><svg viewBox="0 0 24 24">
+                  <circle cx="10.5" cy="10.5" r="7" />
+                  <path d="m16 16 5 5" /></svg
+                ><input
+                  type="search"
+                  placeholder="Find a command"
+                  aria-label="Find a command"
+                  autocomplete="off"
+                  spellcheck="false"
+                /><kbd>/</kbd></label
+              >
+            </div>
             <p>
-              CtxBee keeps up to 12 completed exchanges per project, trimmed for
-              length and stored locally in plain text. Review them with
-              <code>/chat</code>. After you approve a tool or model for this
-              session, your next request includes that recent chat. Switching
-              alone sends nothing.
+              Run <code>ctxbee</code> in a project folder, then use these
+              commands inside CtxBee.
             </p>
-            <p>
-              Each folder has its own history. Separate sessions opened with
-              <code>/launch</code> keep their own chats. Ollama receives text
-              only. Each provider manages its own sign-in and usage limits.
-            </p>
-          </details>
-          <i class="corners" aria-hidden="true"></i>
-        </section>
+            <div id="groups" role="group" aria-label="Command categories"></div>
+            <div id="commandList"></div>
+            <details>
+              <summary>What carries over when I switch?</summary>
+              <p>
+                CtxBee keeps up to 12 completed exchanges per project, trimmed
+                for length and stored locally in plain text. Review them with
+                <code>/chat</code>. After you approve a tool or model for this
+                session, your next request includes that recent chat. Switching
+                alone sends nothing.
+              </p>
+              <p>
+                Each folder has its own history. Separate sessions opened with
+                <code>/launch</code> keep their own chats. Ollama receives text
+                only. Each provider manages its own sign-in and usage limits.
+              </p>
+            </details>
+            <i class="corners" aria-hidden="true"></i>
+          </section>
+        </div>
       </main>
       <footer>
         <a class="brand" href="#top"
@@ -236,26 +244,39 @@
       </footer>
     </div>
     <dialog aria-labelledby="setupTitle">
-      <button id="close" aria-label="Close setup">
-        <svg><use href="#closeIcon" /></svg>
-      </button>
-      <div class="eyebrow"><span class="bars"></span>Quickstart <span class="version"></span></div>
-      <h2 id="setupTitle">Get started</h2>
-      <p>
-        Build the prerelease from
-        <a href="https://github.com/Chetantupe0303/CtxBee#install-from-source"
-          >the source checkout ↗</a
-        >
-        with Node 22.15+ and pnpm 12.
-      </p>
-      <div id="steps"></div>
-      <p>
-        Use a trusted project. Review the access prompt before sending a request
-        to a coding tool.
-      </p>
-      <a id="reference" href="#commands"
-        >Explore commands <svg><use href="#arrow" /></svg
-      ></a>
+      <div class="setup-sparks" aria-hidden="true"></div>
+      <div class="setup-panel">
+        <button id="close" aria-label="Close setup">
+          <svg><use href="#closeIcon" /></svg>
+        </button>
+        <div class="eyebrow">
+          <span class="bars"></span>Quickstart <span class="version"></span>
+        </div>
+        <h2 id="setupTitle">
+          Get started
+          <canvas
+            id="setup-mark"
+            width="400"
+            height="200"
+            aria-hidden="true"
+          ></canvas>
+        </h2>
+        <p>
+          Build the prerelease from
+          <a href="https://github.com/Chetantupe0303/CtxBee#install"
+            >the source checkout ↗</a
+          >
+          with Node 22.15+ and pnpm 12.
+        </p>
+        <div id="steps"></div>
+        <p>
+          Use a trusted project. Review the access prompt before sending a
+          request to a coding tool.
+        </p>
+        <a id="reference" href="#commands"
+          >Explore commands <svg><use href="#arrow" /></svg
+        ></a>
+      </div>
     </dialog>
     <output role="status"></output>
     <script type="module" src="/main.ts"></script>

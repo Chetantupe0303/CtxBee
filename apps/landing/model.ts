@@ -43,17 +43,18 @@ export function glow(g: Brush, x: number, y: number, r: number, color: string) {
   g.fillStyle = lightAt(g, x, y, r, color, color.slice(0, 7) + "00");
   g.fillRect(x - r, y - r, 2 * r, 2 * r);
 }
-export function artwork(light: boolean, density: number) {
+export function artwork(density: number) {
   const rand = random(734);
-  const gold = light ? "#ad5805" : "#ffb024",
-    wire = light ? "#70380b" : "#ffd570",
-    hot = light ? "#c77a05" : "#fff3b2";
+  const gold = "#ffb024",
+    wire = "#ffd570",
+    hot = "#fff3b2";
   function layer(
     x: number,
     y: number,
     w: number,
     h: number,
     paint: (g: Brush) => void,
+    signatures: { row: number; column: number; text: string }[] = [],
   ) {
     const c = document.createElement("canvas");
     c.width = Math.ceil(w * density);
@@ -71,18 +72,27 @@ export function artwork(light: boolean, density: number) {
     g.globalCompositeOperation = "source-over";
     g.font = "bold 6px monospace";
     const jitter = random(43);
-    for (let row = 3; row < h; row += 5) {
-      for (let col = 2; col < w; col += 4) {
-        const i = 4 * (Math.floor(row * density) * c.width + Math.floor(col * density));
+    for (let row = 3, line = 0; row < h; row += 5, line++) {
+      const run = signatures.find(({ row }) => row === line);
+      for (let col = 2, cell = 0; col < w; col += 4, cell++) {
+        const i =
+          4 * (Math.floor(row * density) * c.width + Math.floor(col * density));
         const alpha = pixels[i + 3] / 255;
         if (alpha < 0.04) continue;
         const value = pixels[i] / 255;
         const ramp = value > 0.65 ? "0#%8@*+" : ".:+/10";
-        g.globalAlpha = Math.min(1, Math.sqrt(alpha) * (0.35 + value) * (0.7 + jitter() * 0.6));
-        const neutral = light ? "#584229" : "#dedbd2";
+        g.globalAlpha = Math.min(
+          1,
+          Math.sqrt(alpha) * (0.35 + value) * (0.7 + jitter() * 0.6),
+        );
+        const neutral = "#dedbd2";
         const paleWing = x === 0 && jitter() < 0.32;
-        g.fillStyle = value < 0.45 || paleWing ? neutral : jitter() < 0.25 ? hot : gold;
-        g.fillText(ramp[Math.floor(jitter() * ramp.length)], col - 2, row + 2);
+        g.fillStyle =
+          value < 0.45 || paleWing ? neutral : jitter() < 0.25 ? hot : gold;
+        // Always sample the normal glyph so the remaining pattern stays identical.
+        const glyph = ramp[Math.floor(jitter() * ramp.length)];
+        const letter = run?.text[cell - run.column];
+        g.fillText(letter ?? glyph, col - 2, row + 2);
       }
     }
     return (target: Brush) => target.drawImage(c, x, y, w, h);
@@ -99,9 +109,13 @@ export function artwork(light: boolean, density: number) {
         "M37 -20C93 -112 217 -196 310 -190Q349 -186 329 -145C290 -75 176 -36 94 -23Q62 -16 37 -20Z";
       const path = new Path2D(outline);
       const membrane = g.createLinearGradient(100, -46, 215, -210);
-      const colors = light
-        ? ["#e88b22aa", "#ffecbeaa", "#bc752b66", "#fffaf1cc", "#b7580099"]
-        : ["#f58f0966", "#ffe8a918", "#ffce6c40", "#fff9d51a", "#ffc45785"];
+      const colors = [
+        "#f58f0966",
+        "#ffe8a918",
+        "#ffce6c40",
+        "#fff9d51a",
+        "#ffc45785",
+      ];
       colors.forEach((ink, i) => membrane.addColorStop(i / 4, ink));
       g.fillStyle = membrane;
       g.fill(path);
@@ -145,7 +159,7 @@ export function artwork(light: boolean, density: number) {
         "M108 -75L114 -100M251 -151L212 -165",
       ];
       function trace(d: string, w: number) {
-        g.globalAlpha = light ? 0.58 : 0.88;
+        g.globalAlpha = 0.88;
         stroke(g, d, gold, w * 2.25);
         g.globalAlpha = 0.95;
         stroke(g, d, hot, w);
@@ -241,7 +255,7 @@ export function artwork(light: boolean, density: number) {
       g.restore();
     }
   });
-  const body = layer(-146, -274, 292, 558, (g) => {
+  function paintBody(g: Brush) {
     // Dense flecks and contour hatching model the curved abdomen in bands.
     stroke(g, "M0 202L0 256", wire, 2);
     g.fillStyle = gold;
@@ -407,6 +421,11 @@ export function artwork(light: boolean, density: number) {
     g.stroke(port);
     glow(g, 0, -19, 36, "#ffb0004a");
     stroke(g, "M-18 -30l12 11-12 11M1 -8h15", "#ffd352", 5);
-  });
+  }
+  // Use the unmirrored layer so each name occupies just six ordinary cells.
+  const body = layer(-146, -274, 292, 558, paintBody, [
+    { row: 37, column: 40, text: "sakshi" },
+    { row: 74, column: 30, text: "chetan" },
+  ]);
   return { body, legs, fore: wing(false), hind: wing(true) };
 }

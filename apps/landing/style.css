@@ -14,6 +14,12 @@
   --green: #79d9ad;
   --mono: "Geist Mono Variable", monospace;
   --gutter: clamp(24px, 5vw, 85px);
+  --nav-inset: clamp(12px, 1.2vw, 18px);
+  --nav-height: clamp(62px, 5vw, 72px);
+  --nav-space: calc(var(--nav-height) + var(--nav-inset));
+  --glass: color-mix(in srgb, var(--bg) 72%, transparent);
+  --glass-line: color-mix(in srgb, var(--fg) 15%, transparent);
+  scroll-padding-top: calc(var(--nav-space) + 12px);
   color-scheme: dark;
   scroll-behavior: smooth;
 }
@@ -108,18 +114,38 @@ svg {
   top: 10px;
 }
 .shell {
+  display: flow-root;
   margin: auto;
   width: min(91%, 1512px);
   border-inline: 1px solid var(--line);
 }
 header,
 footer {
-  position: relative;
   display: flex;
   align-items: center;
+  gap: 3vw;
+}
+footer {
   padding-inline: var(--gutter);
   height: clamp(76px, 6.4vw, 96px);
-  gap: 3vw;
+}
+header {
+  position: sticky;
+  top: var(--nav-inset);
+  z-index: 5;
+  margin: var(--nav-inset) var(--nav-inset) 0;
+  height: var(--nav-height);
+  padding-inline: clamp(18px, 2vw, 32px) 12px;
+  border: 1px solid var(--glass-line);
+  border-radius: 18px;
+  background:
+    linear-gradient(110deg, #ffffff12, #ffffff03 36%, #ffffff09 76%, #ffffff04),
+    var(--glass);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  backdrop-filter: blur(22px) saturate(145%);
+  box-shadow:
+    inset 0 1px #ffffff0f,
+    0 8px 26px #0001;
 }
 .brand {
   display: inline-flex;
@@ -145,7 +171,10 @@ nav,
 }
 nav {
   margin-left: auto;
-  color: var(--muted);
+  color: color-mix(in srgb, var(--fg) 78%, var(--bg));
+}
+nav a[aria-current] {
+  color: var(--gold);
 }
 nav a {
   gap: 4px;
@@ -155,18 +184,17 @@ nav a {
   gap: 18px;
 }
 #github {
-  border: 1px solid var(--control);
+  border: 1px solid var(--glass-line);
   height: 40px;
   padding: 0 15px;
-  border-radius: 8px;
-  background: var(--surface);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
   font-weight: 540;
 }
 #github:hover,
 .snippet:hover,
 .choose button:hover,
-#groups button:hover,
-#motion:hover {
+#groups button:hover {
   border-color: var(--cross);
 }
 #theme,
@@ -190,6 +218,35 @@ nav a {
 }
 .light .moon {
   display: block;
+}
+/* Keep the previous palette underneath the expanding honeycomb. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition {
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #theme:active svg {
+    transform: rotate(-30deg) scale(0.8);
+  }
+  #theme svg {
+    transition: transform 0.2s ease-out;
+  }
+  @supports not selector(::view-transition-new(root)) {
+    body,
+    header,
+    .window,
+    .demo,
+    .tools {
+      transition:
+        color 0.3s,
+        background-color 0.3s,
+        border-color 0.3s;
+    }
+  }
 }
 .bordered {
   position: relative;
@@ -216,24 +273,94 @@ nav a {
   top: auto;
   bottom: -7px;
 }
+.opening {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - var(--nav-space));
+}
+.details {
+  position: relative;
+  z-index: 2;
+  background: var(--bg);
+}
+.scroll-motion .opening {
+  position: sticky;
+  /* Let a tall opening scroll far enough to reach the buttons before pinning. */
+  top: min(var(--nav-space), 100dvh - var(--opening-height));
+  opacity: calc(1 - var(--progress, 0));
+}
+.scroll-motion .opening[inert] {
+  visibility: hidden;
+}
+/* Keep the fixed shader outside transformed or filtered containers. */
+.scroll-motion .opening[data-leaving] :is(.stage, .intro, .tools) {
+  transform: translateY(calc(-18px * var(--progress)));
+  filter: blur(calc(6px * var(--progress)));
+}
+.scroll-motion .details > section {
+  transition:
+    opacity 460ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform 460ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    filter 460ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.scroll-motion .details > section:not(.entered, :focus-within) {
+  opacity: 0;
+  transform: translateY(14px);
+  filter: blur(6px);
+}
 .hero {
+  flex: 1;
+  justify-content: center;
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   isolation: isolate;
-  padding: 0 0 clamp(36px, 6vh, 72px);
+  padding: 8px 0 clamp(36px, 6vh, 72px);
 }
 .stage {
   position: relative;
   width: 100%;
-  height: clamp(300px, 43svh, 410px);
+  --stage-height: clamp(300px, 43svh, 410px);
+  height: var(--stage-height);
+  max-width: calc(var(--stage-height) * 1.46);
 }
-.stage:before {
-  content: "";
+/* A viewport-sized pattern moves behind the hero without crossing the text. */
+.field {
   position: absolute;
+  inset: calc(-1 * var(--nav-space)) 0 0;
+  z-index: -1;
+  clip-path: inset(0);
+  pointer-events: none;
+  mask-image:
+    linear-gradient(transparent, black 12%, black 84%, transparent),
+    radial-gradient(
+      ellipse 47% 85% at 50% 40%,
+      transparent 25%,
+      #0001 48%,
+      black 100%
+    ),
+    radial-gradient(ellipse 49% 40% at 50% 71%, transparent 62%, black);
+  mask-composite: intersect;
+}
+.particles {
+  position: fixed;
   inset: 0;
-  background: radial-gradient(circle, var(--cross) .7px, transparent 1px) center/12px 12px;
-  mask-image: radial-gradient(ellipse 52% 62%, #0009, transparent);
+  opacity: 0.46;
+}
+.field.fallback .particles {
+  background: radial-gradient(var(--gold) 1.25px, transparent 1.5px) center /
+    8px 8px;
+  mask-image:
+    radial-gradient(ellipse at 25% 10%, #000, transparent 60%),
+    radial-gradient(ellipse at 95% 65%, #000, transparent 50%);
+}
+@media (max-width: 740px) {
+  .field {
+    mask-image:
+      linear-gradient(black 24%, transparent 46%),
+      radial-gradient(ellipse 52% 45% at 50% 23%, transparent 35%, #000c 100%);
+  }
 }
 .intro {
   display: flex;
@@ -310,6 +437,7 @@ p {
   margin-top: clamp(28px, 2.8vw, 48px);
 }
 .primary,
+.demo,
 .snippet {
   display: inline-flex;
   align-items: center;
@@ -327,6 +455,21 @@ p {
   box-shadow:
     inset 0 1px 0 #fff6,
     0 3px 22px #ffb42810;
+}
+.demo {
+  padding-inline: 20px;
+  font-weight: 550;
+  border: 1px solid var(--control);
+  background: var(--surface);
+  white-space: nowrap;
+}
+.demo svg {
+  width: 17px;
+  color: var(--gold);
+}
+.demo:hover {
+  border-color: var(--gold);
+  color: var(--gold);
 }
 .primary:hover {
   background: #ffcf68;
@@ -391,48 +534,59 @@ code {
 .lens {
   position: absolute;
   z-index: 1;
-  width: clamp(118px, 16vw, 184px);
+  --radius: 1.25cm;
+  --side-space: calc(50vw - 50% - 12px);
+  width: calc(2 * var(--radius));
+  left: clamp(
+    calc(var(--radius) - var(--side-space)),
+    var(--x),
+    calc(100% + var(--side-space) - 1.12 * var(--radius))
+  );
+  top: clamp(var(--radius), var(--y), calc(100% - var(--radius)));
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  border: 2px solid var(--gold);
-  background: var(--bg);
-  box-shadow: 0 0 0 5px var(--bg), 0 0 0 6px var(--control), 0 14px 38px #0005;
+  border: 1.5px solid var(--gold);
+  background: radial-gradient(circle, var(--surface), var(--bg));
+  box-shadow:
+    0 0 0 1px var(--bg),
+    0 3px 12px #0005;
   pointer-events: none;
+}
+.lens.empty {
+  visibility: hidden;
 }
 .lens canvas {
   border-radius: inherit;
-  background: radial-gradient(circle, var(--surface), var(--bg));
+}
+/* Both canvases use the same cached glyphs in either theme. */
+.light #bee canvas {
+  filter: brightness(0.46) saturate(2.55);
+}
+.lens:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(145deg, #fff2, transparent 35%);
+  box-shadow: inset 0 0 4px #0003;
 }
 .lens:after {
   content: "";
   position: absolute;
   left: 86%;
   top: 86%;
-  width: 25%;
-  height: 7px;
-  border-radius: 4px;
-  background: var(--gold);
-  transform: rotate(45deg);
+  width: 23%;
+  height: 5px;
+  border-radius: 8px;
+  background: linear-gradient(var(--gold), var(--gold-end));
+  box-shadow: 0 0 0 1px var(--bg);
+  transform: translateY(-50%) rotate(45deg);
   transform-origin: left center;
 }
-.inspect {
-  position: absolute;
-  bottom: 24px;
-  left: 26px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 36px;
-  color: var(--muted);
-  font: 12px var(--mono);
-}
-.inspect svg { width: 17px; color: var(--gold); }
-.lens:not([hidden]) + .inspect { color: var(--gold); }
-@media (max-width: 740px) {
-  .inspect { top: 12px; left: 14px; }
-  .inspect span { display: none; }
-  .stage { overflow: clip; }
+#bee:has(.lens:not([hidden], .empty)) {
+  cursor: none;
+  touch-action: pinch-zoom;
 }
 #bee:focus-visible {
   outline-offset: -10px;
@@ -442,24 +596,6 @@ canvas {
   height: 100%;
   display: block;
   pointer-events: none;
-}
-#motion {
-  position: absolute;
-  right: 26px;
-  bottom: 24px;
-  border-radius: 50%;
-  border: 1px solid var(--control);
-  width: 36px;
-  height: 36px;
-  color: var(--muted);
-  background: var(--bg);
-}
-#motion svg {
-  width: 17px;
-  stroke-width: 3;
-}
-#motion:hover {
-  color: var(--gold);
 }
 .tools {
   padding: clamp(30px, 3vw, 50px) var(--gutter);
@@ -489,13 +625,15 @@ canvas {
   letter-spacing: -0.045em;
   color: color-mix(in srgb, var(--fg) 86%, transparent);
 }
-.tool img {
+.tool img,
+.choose img {
   width: 1.42em;
   height: 1.42em;
   filter: invert(1);
   opacity: 0.9;
 }
-.light .tool img {
+.light .tool img,
+.light .choose img {
   filter: none;
 }
 .play,
@@ -507,7 +645,27 @@ canvas {
   grid-template-columns: 0.88fr 1.12fr;
   gap: 6vw;
   align-items: center;
-  background: linear-gradient(110deg, transparent 35%, #eda90c06);
+  isolation: isolate;
+  background: radial-gradient(
+    ellipse 48% 66% at 77% 48%,
+    #f2b33912,
+    transparent
+  );
+}
+.play:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(circle, var(--gold) 0.8px, transparent 1px) 50%
+    50% / 10px 10px;
+  opacity: 0.24;
+  mask-image: radial-gradient(
+    ellipse 39% 55% at 78% 50%,
+    black 10%,
+    transparent
+  );
+  pointer-events: none;
 }
 h2 {
   font-size: clamp(40px, 4.25vw, 70px);
@@ -535,6 +693,29 @@ h2 {
   font-size: 14px;
   color: var(--muted);
 }
+.choose {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  max-width: 390px;
+}
+.choose button {
+  justify-content: start;
+  min-height: 48px;
+  gap: 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface) 68%, transparent);
+  color: var(--fg);
+}
+.choose button[aria-pressed="true"]::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 9px color-mix(in srgb, var(--gold) 50%, transparent);
+}
 button[aria-pressed="true"]:is(.choose *, #groups *) {
   color: var(--gold);
   border-color: color-mix(in srgb, var(--gold) 60%, transparent);
@@ -547,7 +728,10 @@ button[aria-pressed="true"]:is(.choose *, #groups *) {
   background: var(--surface);
   border: 1px solid var(--control);
   border-radius: 14px;
-  box-shadow: 0 18px 40px #0001;
+  box-shadow:
+    0 18px 40px #0002,
+    inset 0 1px #ffffff0a;
+  border-top-color: color-mix(in srgb, var(--gold) 22%, var(--control));
   overflow: hidden;
   font: 14px/1.6 var(--mono);
 }
@@ -572,12 +756,22 @@ dialog a,
 }
 .bar small {
   margin-left: auto;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.bar small:before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--green);
 }
 #log {
   padding: 20px 26px 0;
-  height: 260px;
+  height: 262px;
   overflow: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--cross) transparent;
@@ -597,14 +791,102 @@ dialog a,
   font-weight: 500;
 }
 #log .keep {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   color: var(--green);
   font-size: 13px;
-  border-block: 1px dashed var(--control);
-  padding: 12px 0;
+  white-space: nowrap;
+  padding: 5px 0;
+}
+.trail {
+  flex: 1;
+  position: relative;
+  height: 4px;
+  background: radial-gradient(circle, var(--cross) 1px, transparent 1.2px)
+    center / 7px 4px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .actions a:hover,
+  .actions button:hover {
+    transform: translateY(-2px);
+  }
+  .actions .primary:hover {
+    box-shadow:
+      inset 0 1px #fff6,
+      0 5px 24px #ffb42830;
+  }
+  .actions .primary:active,
+  .actions a:active {
+    transform: translateY(0);
+  }
+  .lens:not([hidden], .empty) {
+    animation: focus-lens 165ms ease-out;
+  }
+  #log .keep .trail:after {
+    content: "";
+    position: absolute;
+    width: 5px;
+    height: 4px;
+    background: currentColor;
+    box-shadow: 0 0 8px currentColor;
+    animation: transfer 550ms ease-out both;
+  }
+  #log .keep + p,
+  #log .keep + p + p {
+    animation: receive 340ms 120ms ease-out backwards;
+  }
+}
+@keyframes focus-lens {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.94);
+  }
+}
+@keyframes transfer {
+  from {
+    left: 0;
+    opacity: 0;
+  }
+  18%,
+  78% {
+    opacity: 1;
+  }
+  to {
+    left: 100%;
+    opacity: 0;
+  }
+}
+@keyframes receive {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.demo-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  container-type: inline-size;
+  border-top: 1px solid var(--line);
+  padding-block: 10px;
+  background: color-mix(in srgb, var(--bg) 45%, transparent);
+}
+@container (max-width: 375px) {
+  #next kbd {
+    display: none;
+  }
+  #next {
+    font-size: 13px;
+    gap: 6px;
+  }
+  #reset {
+    margin-right: 4px;
+  }
 }
 #next {
   padding: 8px 0;
-  margin: 4px 0 20px 24px;
+  margin: 0 0 0 24px;
 }
 #next:hover {
   color: var(--fg);
@@ -618,8 +900,7 @@ kbd {
   padding: 2px 7px;
 }
 #reset {
-  float: right;
-  margin-right: 16px;
+  margin-inline-end: 12px;
   color: var(--muted);
 }
 .example > small {
@@ -673,8 +954,14 @@ kbd {
 .cmd + .cmd {
   border-top: 1px solid var(--line);
 }
-.cmd:hover {
+.cmd:is(:hover, :focus-within) {
   background: var(--surface);
+  box-shadow:
+    10px 0 var(--surface),
+    -10px 0 var(--surface);
+}
+.cmd:is(:hover, :focus-within) button {
+  color: var(--gold);
 }
 .cmd code {
   width: clamp(240px, 30vw, 430px);
@@ -716,13 +1003,51 @@ footer .brand {
   margin-right: auto;
 }
 dialog {
-  max-width: min(94%, 570px);
-  max-height: 92dvh;
-  padding: 36px;
+  width: min(94%, 570px);
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: none;
+  overflow: visible;
   color: var(--fg);
-  background: var(--bg);
+  background: transparent;
+}
+.setup-panel {
+  position: relative;
+  max-height: 92dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 36px;
+  background:
+    radial-gradient(
+      ellipse 210px 138px at 85% 8%,
+      color-mix(in srgb, var(--gold) 9%, transparent),
+      transparent
+    ),
+    var(--bg);
   border: 1px solid var(--control);
   border-radius: 16px;
+}
+.setup-sparks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.setup-sparks i {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  background: #ffc345;
+  box-shadow: 0 0 7px #ffad2788;
+}
+#setup-mark {
+  position: absolute;
+  right: 6px;
+  top: calc(50% - 5px);
+  transform: translateY(-50%);
+  mask-image: linear-gradient(transparent, black 14%, black 86%, transparent);
+  width: min(176px, 100% - 218px);
+  height: auto;
 }
 dialog::backdrop {
   background: #000a;
@@ -732,6 +1057,7 @@ body:has(dialog[open]) {
   overflow: hidden;
 }
 dialog h2 {
+  position: relative;
   margin: 22px 0 14px;
   font-size: 40px;
 }
@@ -808,7 +1134,7 @@ output:empty,
     padding: 10px;
   }
   #log {
-    min-height: 275px;
+    min-height: 290px;
   }
 }
 @media (max-width: 900px) {
@@ -819,6 +1145,7 @@ output:empty,
     gap: 10px;
   }
   .primary,
+  .demo,
   .snippet {
     font-size: 14px;
     height: 48px;
@@ -848,25 +1175,24 @@ output:empty,
   .play {
     grid-template-columns: 1fr 1.2fr;
   }
-  .choose {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-  }
 }
 @media (max-width: 740px) {
   :root {
     --gutter: 6vw;
+    --nav-inset: 8px;
+    --nav-height: 56px;
   }
   .shell {
     width: 92%;
   }
-  header,
   footer {
     height: 68px;
     gap: 12px;
   }
   header {
-    z-index: 4;
+    padding-inline: 12px 6px;
+    border-radius: 15px;
+    gap: 6px;
   }
   .brand {
     font-size: 22px;
@@ -878,12 +1204,13 @@ output:empty,
   header nav {
     display: none;
     position: absolute;
-    top: 100%;
+    top: calc(100% + 6px);
     left: 0;
     right: 0;
-    background: var(--bg);
-    padding: 18px;
-    border-block: 1px solid var(--control);
+    background: color-mix(in srgb, var(--surface) 96%, transparent);
+    padding: 6px;
+    border: 1px solid var(--glass-line);
+    border-radius: 14px;
     box-shadow: 0 20px 20px #0002;
   }
   header:has([aria-expanded="true"]) nav,
@@ -909,15 +1236,12 @@ output:empty,
   #github .external {
     display: none;
   }
-  #motion {
-    top: 12px;
-    right: 12px;
-    bottom: auto;
-  }
   .eyebrow {
     font-size: 11px;
   }
-  .stage { height: clamp(220px, 56vw, 320px); }
+  .stage {
+    --stage-height: clamp(220px, 56vw, 320px);
+  }
   h1 {
     text-wrap: balance;
     font-size: clamp(42px, 12vw, 68px);
@@ -940,14 +1264,22 @@ output:empty,
   .play {
     display: block;
   }
+  .play:after {
+    mask-image: radial-gradient(
+      ellipse 64% 35% at 65% 70%,
+      black 16%,
+      transparent
+    );
+  }
   .choose {
-    grid-template-columns: repeat(4, 1fr);
-    gap: 5px;
     margin: 22px 0;
+    max-width: none;
+    gap: 8px;
   }
   .choose button {
-    padding-inline: 4px;
-    font-size: clamp(11px, 3vw, 14px);
+    padding-inline: 10px;
+    gap: 7px;
+    font-size: 13px;
   }
   h2 {
     font-size: clamp(34px, 9.8vw, 54px);
@@ -962,7 +1294,7 @@ output:empty,
   }
   #log {
     padding: 16px 14px 0;
-    min-height: 250px;
+    min-height: 325px;
   }
   #log p {
     font-size: 13px;
@@ -1008,12 +1340,29 @@ output:empty,
   footer {
     font-size: 12px;
   }
-  dialog {
+  .setup-panel {
     padding: 26px 18px;
+  }
+  dialog h2 {
+    font-size: clamp(30px, 9vw, 40px);
+  }
+  #setup-mark {
+    width: clamp(105px, 100% - 195px, 155px);
   }
 }
 @media (max-width: 380px) {
+  .bar small {
+    font-size: 10px;
+  }
+  .bar small:before {
+    display: none;
+  }
+  #log .keep {
+    font-size: 11px;
+    gap: 5px;
+  }
   .primary,
+  .demo,
   .snippet {
     font-size: 13px;
     gap: 6px;
@@ -1027,6 +1376,8 @@ output:empty,
   }
   .actions {
     gap: 7px;
+    flex-wrap: wrap;
+    justify-content: center;
   }
 }
 @media (prefers-reduced-motion: reduce) {
